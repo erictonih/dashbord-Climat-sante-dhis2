@@ -128,13 +128,14 @@ $r = http('GET', '/api/v1/alerts'); check('liste alertes', $r['status'] === 200 
 echo "Tâches planifiées\n";
 foreach (['sante', 'climat', 'mapping'] as $job) {
     $r = http('GET', "/cron/$job", ['Authorization: Bearer ' . getenv('CRON_SECRET')], null, false);
-    check("cron $job", $r['status'] === 200, $r['body']);
+    check("cron $job (mise en file puis traitement)", $r['status'] === 200 && ($r['json']['status'] ?? '') === 'enqueued' && ($r['json']['worker']['worker'] ?? '') === 'ok', $r['body']);
 }
 echo "Worker\n";
+$pdo->exec("INSERT INTO jobs (type, payload) VALUES ('mapping', '{\"limit\":5,\"offset\":0}')");
 $cron = ['Authorization: Bearer ' . getenv('CRON_SECRET')];
 check('worker sans secret refusé (401)', http('GET', '/cron/worker', [], null, false)['status'] === 401);
 $r = http('GET', '/cron/worker', $cron, null, false);
-check('worker accepte GET (Vercel Cron) et traite la file', $r['status'] === 200 && ($r['json']['worker'] ?? '') === 'ok' && ($r['json']['processed'] ?? 0) >= 1, $r['body']);
+check('worker accepte GET (Vercel Cron)', $r['status'] === 200 && ($r['json']['worker'] ?? '') === 'ok' && ($r['json']['processed'] ?? 0) >= 1, $r['body']);
 check('worker accepte aussi POST', http('POST', '/cron/worker', $cron, '', false)['status'] === 200);
 check('worker refuse PUT (405)', http('PUT', '/cron/worker', $cron, '', false)['status'] === 405);
 echo "Limitation du débit\n";

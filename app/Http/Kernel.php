@@ -196,6 +196,9 @@ final class Kernel
         if ($method !== 'GET' || !in_array($job, ['mapping', 'climat', 'sante', 'climat-complet'], true)) {
             throw new HttpError(404, 'not_found', 'Tâche inconnue.');
         }
-        Response::json(['success' => true] + (new CronRunner())->run($job));
+        // Hobby = 1 passage par jour et par cron : chaque cron met en file puis traite lui-même la file.
+        $runner = new CronRunner();
+        $planned = $runner->run($job);
+        Response::json(['success' => true] + $planned + ['worker' => $runner->work()]);
     }
 }
