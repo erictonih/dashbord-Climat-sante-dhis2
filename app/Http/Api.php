@@ -9,6 +9,8 @@ use App\Core\HttpError;
 use App\Core\Request;
 use App\Dhis2\Dhis2Client;
 use App\Dhis2\Dhis2Repository;
+use App\Services\AlertService;
+use App\Services\JobService;
 use App\Services\ClimateImport;
 use App\Services\CommuneService;
 use App\Services\DashboardService;
@@ -29,6 +31,8 @@ final class Api
             'GET /api/dashboard/filters'       => ['filters', 120],
             'GET /api/correlation'             => ['correlation', 60],
             'GET /api/v1/forecast'             => ['forecast', 60],
+            'POST /api/v1/jobs/import'          => ['enqueueImport'],
+            'GET /api/v1/alerts'                => ['alerts'],
             'GET /api/map'                     => ['map', 120],
             'GET /api/communes'                => ['communes'],
             'POST /api/communes'               => ['createCommune'],
@@ -96,6 +100,34 @@ final class Api
             Request::string('commune'),
             Request::string('maladie', 100, true),
             Request::int('horizon', 6, 1, 12));
+    }
+
+    public function enqueueImport(): array
+    {
+        $type = Request::string('type', 20, true);
+        $queue = new JobService();
+        if ($type === 'sante') {
+            $periods = HealthImport::months(Request::string('debut', 6, true), Request::string('fin', 6, true));
+            $payload = ['periods' => $periods, 'limit' => Request::int('limit', 20, 1, 100),
+                'offset' => 0, 'commune' => Request::string('commune')];
+            $id = $queue->enqueue('health_import', $payload);
+        } elseif ($type === 'climat') {
+            $start = Request::date('debut', 'Y-m-d', date('Y-m-d', strtotime('-30 days')));
+            $end = Request::date('fin', 'Y-m-d', date('Y-m-d'));
+            if ($start > $end) throw new HttpError(422, 'invalid_input', 'La date de début doit précéder la date de fin.');
+            $payload = ['start' => str_replace('-', '', $start), 'end' => str_replace('-', '', $end),
+                'limit' => Request::int('limit', 10, 1, 50), 'offset' => 0,
+                'commune' => Request::string('commune'), 'onlyMapped' => Request::bool('mappees', true)];
+            $id = $queue->enqueue('climate_import', $payload);
+        } else {
+            throw new HttpError(422, 'invalid_input', 'Type d’import attendu : sante ou climat.');
+        }
+        return ['job_id' => $id, 'status' => 'pending'];
+    }
+
+    public function alerts(): array
+    {
+        return (new AlertService())->list(Request::int('limit', 50, 1, 200), Request::bool('non_lues', false));
     }
 
     public function map(): array

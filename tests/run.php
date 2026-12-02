@@ -3,7 +3,7 @@
 $base = getenv('TEST_URL') ?: 'http://127.0.0.1:8000';
 $pdo = new PDO('mysql:host=' . getenv('DB_HOST') . ';dbname=' . getenv('DB_NAME'), getenv('DB_USER'), getenv('DB_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if (!str_contains((string) getenv('DB_NAME'), 'test')) exit("Refus : la base doit contenir « test » dans son nom.\n");
-foreach (['communes', 'climat', 'sante', 'dhis2_ou_mapping', 'dhis2_de_mapping', 'app_state', 'login_attempts', 'series_cache', 'forecast_results', 'correlations'] as $t) $pdo->exec("DROP TABLE IF EXISTS $t");
+foreach (['communes', 'climat', 'sante', 'dhis2_ou_mapping', 'dhis2_de_mapping', 'app_state', 'login_attempts', 'series_cache', 'forecast_results', 'jobs', 'alerts', 'correlations'] as $t) $pdo->exec("DROP TABLE IF EXISTS $t");
 $pdo->exec(file_get_contents(__DIR__ . '/../sql/schema.sql'));
 foreach (glob('/tmp/login-*.json') as $f) unlink($f);
 $ins = $pdo->prepare('INSERT INTO communes (code, nom, district, region, latitude, longitude) VALUES (?,?,?,?,?,?)');
@@ -121,6 +121,10 @@ check('maxLag invalide ignoré par bornage', http('GET', '/api/correlation?malad
 check('variable injectée refusée', http('GET', '/api/correlation?maladie=paludisme&climat=' . urlencode('1) --'))['status'] === 422);
 $r = http('GET', '/api/map'); check('carte', count($r['json']['communes']) === 5, $r['body']);
 
+echo "Jobs & alertes\n";
+$r = $post('/api/v1/jobs/import', ['type' => 'sante', 'debut' => date('Ym', strtotime('first day of last month')), 'fin' => date('Ym')]);
+check('job import santé mis en file', $r['status'] === 200 && ($r['json']['status'] ?? '') === 'pending' && (int)($r['json']['job_id'] ?? 0) > 0, $r['body']);
+$r = http('GET', '/api/v1/alerts'); check('liste alertes', $r['status'] === 200 && is_array($r['json']['alerts'] ?? null), $r['body']);
 echo "Tâches planifiées\n";
 foreach (['sante', 'climat', 'mapping'] as $job) {
     $r = http('GET', "/cron/$job", ['Authorization: Bearer ' . getenv('CRON_SECRET')], null, false);

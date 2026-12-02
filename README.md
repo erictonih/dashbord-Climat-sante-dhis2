@@ -80,3 +80,8 @@ temps le permet et reprend le lendemain à l'endroit où elle s'est arrêtée. `
 APP_ENV=local APP_SECRET=… APP_PASSWORD=… DB_HOST=127.0.0.1 … php -S 127.0.0.1:8000 -t public dev/router.php
 ./tests/run.sh      # base MySQL « climat_test », utilisateur test/test
 ```
+
+
+## Jobs et alertes (étape 5)
+
+Exécutez `sql/migrations/005_jobs_alerts.sql` sur une base existante (les tables sont aussi créées automatiquement). Les routes `/cron/mapping`, `/cron/climat` et `/cron/sante` ajoutent maintenant des jobs ; elles ne réalisent plus les imports pendant la requête. Un déclencheur externe doit appeler périodiquement `POST /cron/worker` avec `Authorization: Bearer $CRON_SECRET`. Les imports manuels `/api/import/*` restent synchrones.

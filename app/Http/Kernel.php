@@ -156,6 +156,11 @@ final class Kernel
         if (strlen($secret) < 24 || !hash_equals("Bearer $secret", $header)) {
             throw new HttpError(401, 'unauthorized', 'Accès refusé.');
         }
+        if ($job === 'worker') {
+            if ($method !== 'POST') throw new HttpError(405, 'method_not_allowed', 'Utilisez POST pour lancer le worker.');
+            Response::json(['success' => true] + (new CronRunner())->work(5));
+            return;
+        }
         if ($method !== 'GET' || !in_array($job, ['mapping', 'climat', 'sante', 'climat-complet'], true)) {
             throw new HttpError(404, 'not_found', 'Tâche inconnue.');
         }

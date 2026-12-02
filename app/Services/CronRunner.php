@@ -1,62 +1,54 @@
 <?php
 declare(strict_types=1);
-
 namespace App\Services;
-
 use App\Core\Config;
 use App\Core\Database;
 
-/**
- * Tâches planifiées : traitent des lots tant que le temps le permet et mémorisent un
- * curseur, pour couvrir toutes les communes au fil des jours sans dépasser la limite.
- */
+/** Les crons alimentent la file ; le worker exécute les lots en dehors de la requête de planification. */
 final class CronRunner
 {
-    private const BUDGET = 20;
-
     public function run(string $job): array
     {
-        Database::ensureTechnicalTables();
-        return match ($job) {
-            'sante' => $this->loop($job, fn(int $offset) => (new HealthImport())->run(
-                HealthImport::months(date('Ym', strtotime('first day of last month')), date('Ym')), 20, $offset)),
-            'climat' => $this->loop($job, fn(int $offset) => (new ClimateImport())->run(
-                date('Ymd', strtotime('-10 days')), date('Ymd'), 10, $offset, null, true)),
-            'climat-complet' => $this->loop($job, fn(int $offset) => (new ClimateImport())->run(
-                date('Ymd', strtotime('-10 days')), date('Ymd'), 10, $offset)),
-            'mapping' => $this->loop($job, function (int $offset) {
-                $level = Config::int('DHIS2_NIVEAU_COMMUNE', 0);
-                return (new MappingService())->auto(20, $offset, $level ?: null);
-            }),
+        $queue=new JobService(); $today=date('Y-m-d');
+        $payload=match($job){
+            'mapping'=>['limit'=>20,'offset'=>0,'level'=>Config::int('DHIS2_NIVEAU_COMMUNE',0) ?: null],
+            'sante'=>['periods'=>HealthImport::months(date('Ym',strtotime('first day of last month')),date('Ym')),'limit'=>20,'offset'=>0],
+            'climat'=>['start'=>date('Ymd',strtotime('-10 days')),'end'=>date('Ymd'),'limit'=>10,'offset'=>0,'onlyMapped'=>true],
+            'climat-complet'=>['start'=>date('Ymd',strtotime('-10 days')),'end'=>date('Ymd'),'limit'=>10,'offset'=>0,'onlyMapped'=>false],
+            default=>throw new \InvalidArgumentException('Cron inconnu.')
         };
+        $type=match($job){'mapping'=>'mapping','sante'=>'health_import',default=>'climate_import'};
+        $id=$queue->enqueue($type,$payload,"cron:$job:$today");
+        return ['tache'=>$job,'job_id'=>$id,'status'=>'enqueued'];
     }
 
-    private function loop(string $job, callable $step): array
+    public function work(int $limit=5): array
     {
-        $pdo = Database::pdo();
-        $read = $pdo->prepare('SELECT valeur FROM app_state WHERE cle = ?');
-        $read->execute(["cron_$job"]);
-        $offset = (int) $read->fetchColumn();
-        $write = $pdo->prepare('INSERT INTO app_state (cle, valeur) VALUES (?, ?)
-            ON DUPLICATE KEY UPDATE valeur = VALUES(valeur)');
-
-        $started = microtime(true);
-        $batches = 0;
-        do {
-            try {
-                $result = $step($offset);
-            } catch (\App\Core\HttpError $e) {
-                if ($e->errorCode !== 'no_commune' || $offset === 0) throw $e;
-                $offset = 0; // curseur au-delà de la fin : on repart du début
-                $write->execute(["cron_$job", '0']);
-                continue;
+        $pdo=Database::pdo();
+        if((int)$pdo->query("SELECT GET_LOCK('cron_worker',0)")->fetchColumn()!==1) return ['worker'=>'busy','processed'=>0];
+        $processed=$failed=0; $worker=gethostname().':'.bin2hex(random_bytes(6));
+        try{
+            $jobs=new JobService();
+            for($i=0;$i<max(1,min(10,$limit));$i++){
+                $job=$jobs->claim($worker); if($job===null) break;
+                try{$result=$this->execute($job,$jobs);$jobs->complete($job['id'],$result);$processed++;}
+                catch(\Throwable $e){$jobs->fail($job['id'],$e->getMessage());error_log('Job #'.$job['id'].' : '.$e->getMessage());$failed++;}
             }
-            $batches++;
-            $done = $result['lot']['termine'];
-            $offset = $done ? 0 : $result['lot']['suivant'];
-            $write->execute(["cron_$job", (string) $offset]);
-        } while (!($done ?? false) && microtime(true) - $started < self::BUDGET);
+            try{$alerts=(new AlertService())->scan();}catch(\Throwable $e){error_log('Alertes : '.$e->getMessage());$alerts=['error'=>'scan_failed'];}
+            return ['worker'=>'ok','processed'=>$processed,'failed'=>$failed,'alerts'=>$alerts];
+        }finally{$pdo->query("SELECT RELEASE_LOCK('cron_worker')");}
+    }
 
-        return ['tache' => $job, 'lots' => $batches, 'curseur' => $offset];
+    private function execute(array $job, JobService $jobs): array
+    {
+        $p=$job['payload']; $offset=(int)($p['offset']??0); $limit=(int)($p['limit']??20);
+        $r=match($job['type']){
+            'health_import'=>(new HealthImport())->run($p['periods'],$limit,$offset,$p['commune']??null),
+            'climate_import'=>(new ClimateImport())->run($p['start'],$p['end'],$limit,$offset,$p['commune']??null,(bool)($p['onlyMapped']??false)),
+            'mapping'=>(new MappingService())->auto($limit,$offset,isset($p['level'])?(int)$p['level']:null),
+            default=>throw new \RuntimeException('Type de job non pris en charge.')
+        };
+        if(isset($r['lot']) && !$r['lot']['termine']){$next=$p;$next['offset']=(int)$r['lot']['suivant'];$jobs->enqueue((string)$job['type'],$next);}
+        return ['lot'=>$r['lot']??null,'resultats'=>$r['resultats']??null];
     }
 }
