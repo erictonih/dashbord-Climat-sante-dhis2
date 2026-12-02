@@ -99,6 +99,7 @@ final class ClimateImport
             $pdo->rollBack();
             throw $e;
         }
+        if ($count > 0) (new SeriesCacheService())->refreshByName($commune);
         return $count;
     }
 }

@@ -3,7 +3,7 @@
 $base = getenv('TEST_URL') ?: 'http://127.0.0.1:8000';
 $pdo = new PDO('mysql:host=' . getenv('DB_HOST') . ';dbname=' . getenv('DB_NAME'), getenv('DB_USER'), getenv('DB_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if (!str_contains((string) getenv('DB_NAME'), 'test')) exit("Refus : la base doit contenir « test » dans son nom.\n");
-foreach (['communes', 'climat', 'sante', 'dhis2_ou_mapping', 'dhis2_de_mapping', 'app_state', 'login_attempts', 'correlations'] as $t) $pdo->exec("DROP TABLE IF EXISTS $t");
+foreach (['communes', 'climat', 'sante', 'dhis2_ou_mapping', 'dhis2_de_mapping', 'app_state', 'login_attempts', 'series_cache', 'correlations'] as $t) $pdo->exec("DROP TABLE IF EXISTS $t");
 $pdo->exec(file_get_contents(__DIR__ . '/../sql/schema.sql'));
 foreach (glob('/tmp/login-*.json') as $f) unlink($f);
 $ins = $pdo->prepare('INSERT INTO communes (code, nom, district, region, latitude, longitude) VALUES (?,?,?,?,?,?)');
@@ -103,6 +103,10 @@ check('HEAD → 200 sans corps', $r2['status'] === 200 && $r2['body'] === '', $r
 check('POST API origine étrangère → 403', http('POST', '/api/communes', ['Content-Type: application/json', "X-CSRF-Token: $csrf", 'Origin: https://evil.example'], json_encode(['nom' => 'x']))['status'] === 403);
 $r = http('GET', '/api/dashboard/series?mois=6'); check('séries : une ligne par jour', count($r['json']['climat']) === 101, count($r['json']['climat'] ?? []));
 check('cache privé sur les lectures', str_contains($r['headers'], 'Cache-Control: private'));
+$sums = $pdo->query("SELECT (SELECT COALESCE(SUM(value),0) FROM series_cache WHERE source = 'sante'), (SELECT SUM(nb_cas) FROM sante s JOIN communes c ON c.nom = s.commune)")->fetch(PDO::FETCH_NUM);
+check('cache santé cohérent avec la table sante', (float) $sums[0] === (float) $sums[1] && $sums[0] > 0, $sums);
+$tot = array_sum(array_column(http('GET', '/api/dashboard/series?mois=6')['json']['maladies'], 'total'));
+check('séries santé issues du cache = table sante', $tot == $sums[1], [$tot, $sums]);
 check('filtres', count(http('GET', '/api/dashboard/filters')['json']['communes']) === 5);
 $r = http('GET', '/api/correlation?maladie=paludisme&climat=temperature'); check('corrélation (format global / par commune / décalages)',
     $r['status'] === 200 && isset($r['json']['global']['n'], $r['json']['per_commune']) && count($r['json']['lags']) === 4 && array_key_exists('coefficient', $r['json']), $r['body']);

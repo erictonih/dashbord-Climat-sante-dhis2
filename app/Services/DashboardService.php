@@ -80,16 +80,16 @@ final class DashboardService
 
         $climate = $this->query("SELECT date, AVG(temperature) t, AVG(precipitation) p
             FROM climat WHERE date >= ?$filter GROUP BY date ORDER BY date", $args);
-        $health = $this->query("SELECT DATE_FORMAT(date, '%Y-%m') mois, maladie, SUM(nb_cas) total
-            FROM sante WHERE date >= ?$filter GROUP BY mois, maladie ORDER BY mois", $args);
+        // Santé : séries mensuelles lues dans le cache (plus d'agrégation des lignes brutes à chaque requête).
+        $cache = new SeriesCacheService();
+        $communeId = $commune === null ? null : $cache->communeId($commune);
+        $health = $commune !== null && $communeId === null ? [] : $cache->healthTotals($communeId, substr($start, 0, 7));
 
         return [
             'climat' => array_map(fn($r) => [
                 'date' => $r['date'], 'temperature' => self::num($r['t'], 2), 'precipitation' => self::num($r['p'], 2),
             ], $climate),
-            'maladies' => array_map(fn($r) => [
-                'mois' => $r['mois'], 'maladie' => $r['maladie'], 'total' => (int) $r['total'],
-            ], $health),
+            'maladies' => $health,
         ];
     }
 
@@ -118,20 +118,14 @@ final class DashboardService
         }
         $maxLag = max(0, min(CorrelationService::MAX_LAG, $maxLag));
         $lag = max(0, min($maxLag, $lag));
-        $filter = $commune ? ' AND commune = ?' : '';
-        $aggregate = in_array($variable, ['precipitation', 'pluie'], true) ? 'SUM' : 'AVG';
-
-        // $variable et $aggregate proviennent exclusivement de listes blanches.
-        $climateRows = $this->query("SELECT commune, DATE_FORMAT(date, '%Y-%m') mois, $aggregate($variable) v
-            FROM climat WHERE $variable IS NOT NULL$filter
-            GROUP BY commune, mois HAVING COUNT(*) >= 20", $commune ? [$commune] : []);
-        $healthRows = $this->query("SELECT commune, DATE_FORMAT(date, '%Y-%m') mois, SUM(nb_cas) v
-            FROM sante WHERE maladie = ?$filter GROUP BY commune, mois",
-            $commune ? [$disease, $commune] : [$disease]);
-
+        // Séries mensuelles lues dans le cache (climat : cumul pour les pluies, moyenne sinon ; mois à partir de 20 jours).
+        $cache = new SeriesCacheService();
+        $communeId = $commune === null ? null : $cache->communeId($commune);
         $climate = $health = [];
-        foreach ($climateRows as $row) $climate[$row['commune']][$row['mois']] = (float) $row['v'];
-        foreach ($healthRows as $row) $health[$row['commune']][$row['mois']] = (float) $row['v'];
+        if ($commune === null || $communeId !== null) {
+            foreach ($cache->getBulk('climat', $variable, $communeId, 20) as $entry) $climate[$entry['nom']] = $entry['series'];
+            foreach ($cache->getBulk('sante', $disease, $communeId) as $entry) $health[$entry['nom']] = $entry['series'];
+        }
 
         $byLag = array_fill(0, $maxLag + 1, []);
         $perCommune = [];

@@ -63,6 +63,18 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     KEY idx_login (ip_key, ts)
 ) DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS series_cache (
+    commune_id INT NOT NULL,
+    source VARCHAR(10) NOT NULL,
+    indicator VARCHAR(100) NOT NULL,
+    `month` CHAR(7) NOT NULL,
+    `value` DOUBLE NOT NULL,
+    n_days SMALLINT UNSIGNED DEFAULT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (commune_id, source, indicator, `month`),
+    KEY idx_series_lookup (source, indicator, `month`)
+) DEFAULT CHARSET=utf8mb4;
+
 -- Index conseillés sur une base existante (à exécuter une seule fois, après vérification) :
 -- ALTER TABLE climat ADD INDEX idx_climat_commune_date (commune, date), ADD INDEX idx_climat_date (date);
 -- ALTER TABLE sante  ADD INDEX idx_sante_commune_date (commune, date, maladie), ADD INDEX idx_sante_date (date);

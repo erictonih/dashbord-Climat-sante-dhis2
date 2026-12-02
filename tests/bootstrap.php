@@ -9,6 +9,8 @@ spl_autoload_register(function (string $class): void {
     }
 });
 
+final class TestSkipped extends RuntimeException {}
+
 abstract class TestCase
 {
     protected function assertSame(mixed $expected, mixed $actual, string $message = ''): void
