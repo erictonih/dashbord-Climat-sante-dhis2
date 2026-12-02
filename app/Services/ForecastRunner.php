@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Database;
+use App\Core\Logger;
 use App\Core\HttpError;
 use App\Domain\Forecast\ForecastService;
 
@@ -77,7 +78,7 @@ final class ForecastRunner
             $pdo->commit();
         } catch (\Throwable $e) {
             if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
-            error_log('forecast_results : ' . $e->getMessage());
+            Logger::warning('forecast_results_unavailable', ['error' => $e]);
         }
     }
 }

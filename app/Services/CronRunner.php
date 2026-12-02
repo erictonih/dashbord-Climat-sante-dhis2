@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace App\Services;
 use App\Core\Config;
 use App\Core\Database;
+use App\Core\Logger;
 
 /** Les crons alimentent la file ; le worker exécute les lots en dehors de la requête de planification. */
 final class CronRunner
@@ -32,9 +33,9 @@ final class CronRunner
             for($i=0;$i<max(1,min(10,$limit));$i++){
                 $job=$jobs->claim($worker); if($job===null) break;
                 try{$result=$this->execute($job,$jobs);$jobs->complete($job['id'],$result);$processed++;}
-                catch(\Throwable $e){$jobs->fail($job['id'],$e->getMessage());error_log('Job #'.$job['id'].' : '.$e->getMessage());$failed++;}
+                catch(\Throwable $e){$jobs->fail($job['id'],$e->getMessage());Logger::error('job_failed', ['job_id'=>$job['id'],'error'=>$e]);$failed++;}
             }
-            try{$alerts=(new AlertService())->scan();}catch(\Throwable $e){error_log('Alertes : '.$e->getMessage());$alerts=['error'=>'scan_failed'];}
+            try{$alerts=(new AlertService())->scan();}catch(\Throwable $e){Logger::error('alert_scan_failed', ['error'=>$e]);$alerts=['error'=>'scan_failed'];}
             return ['worker'=>'ok','processed'=>$processed,'failed'=>$failed,'alerts'=>$alerts];
         }finally{$pdo->query("SELECT RELEASE_LOCK('cron_worker')");}
     }

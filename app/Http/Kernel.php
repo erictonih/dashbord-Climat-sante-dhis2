@@ -6,6 +6,8 @@ namespace App\Http;
 use App\Core\Auth;
 use App\Core\Config;
 use App\Core\HttpError;
+use App\Core\Logger;
+use App\Core\RateLimiter;
 use App\Core\Request;
 use App\Core\Response;
 use App\Services\CronRunner;
@@ -26,6 +28,7 @@ final class Kernel
 
     public static function handle(): void
     {
+        $startedAt = microtime(true);
         Response::securityHeaders();
         $path = Request::path();
         $method = Request::method() === 'HEAD' ? 'GET' : Request::method();
@@ -39,13 +42,34 @@ final class Kernel
         try {
             self::route($method, $path);
         } catch (HttpError $e) {
+            if ($e->status >= 500) Logger::error('http_error', ['code' => $e->errorCode, 'error' => $e]);
             self::fail($isJson, $e->status, $e->errorCode, $e->getMessage(), $isLegacyApi);
         } catch (\Throwable $e) {
             // Le détail reste dans les journaux ; rien de technique n'est exposé.
-            error_log((string) $e);
+            Logger::error('unhandled_exception', ['error' => $e, 'trace' => $e->getTraceAsString()]);
             self::fail($isJson, 500, 'internal', 'Une erreur interne est survenue.', $isLegacyApi);
         } finally {
             if ($isHead) ob_end_clean();
+            Logger::info('request', [
+                'method'      => Request::method(),
+                'path'        => $path,
+                'status'      => (int) (http_response_code() ?: 200),
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+                'user'        => Auth::session()['u'] ?? null,
+            ]);
+        }
+    }
+
+    /** Limite globale par IP sur l'API (hors cron, qui a son propre secret). */
+    private static function throttle(): void
+    {
+        $rate = RateLimiter::hit(Request::clientIp());
+        header('X-RateLimit-Limit: ' . $rate['limit']);
+        header('X-RateLimit-Remaining: ' . $rate['remaining']);
+        if (!$rate['allowed']) {
+            header('Retry-After: ' . max(1, $rate['retry_after']));
+            Logger::warning('rate_limited', ['limit' => $rate['limit']]);
+            throw new HttpError(429, 'rate_limited', 'Trop de requêtes : réessayez dans quelques instants.');
         }
     }
 
@@ -65,6 +89,7 @@ final class Kernel
             self::cron($method, substr($path, 6));
             return;
         }
+        if (str_starts_with($path, '/api/')) self::throttle();
         if ($path === '/login') {
             self::login($method);
             return;

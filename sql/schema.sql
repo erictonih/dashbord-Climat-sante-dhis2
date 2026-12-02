@@ -63,6 +63,13 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     KEY idx_login (ip_key, ts)
 ) DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS rate_limits (
+    ip_key CHAR(40) NOT NULL,
+    bucket INT UNSIGNED NOT NULL,
+    hits INT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (ip_key, bucket)
+) DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS series_cache (
     commune_id INT NOT NULL,
     source VARCHAR(10) NOT NULL,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Database;
+use App\Core\Logger;
 use PDO;
 
 /**
@@ -88,7 +89,7 @@ final class SeriesCacheService
             $id = $this->communeId($name);
             if ($id !== null) $this->refresh($id);
         } catch (\Throwable $e) {
-            error_log("series_cache : rafraîchissement impossible pour « $name » : " . $e->getMessage());
+            Logger::warning('series_cache_refresh_failed', ['commune' => $name, 'error' => $e]);
         }
     }
 

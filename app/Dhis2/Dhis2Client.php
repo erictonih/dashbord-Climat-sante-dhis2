@@ -5,6 +5,7 @@ namespace App\Dhis2;
 
 use App\Core\Config;
 use App\Core\HttpError;
+use App\Core\Logger;
 
 /**
  * Client DHIS2 (lecture seule).
@@ -113,6 +114,12 @@ final class Dhis2Client
                 foreach ($handles as $key => $ch) {
                     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
                     if (curl_error($ch) !== '' ) $code = 0;
+                    Logger::info('dhis2_request', [
+                        'endpoint' => $chunk[$key][0],
+                        'status'   => $code,
+                        'duration' => (int) round(curl_getinfo($ch, CURLINFO_TOTAL_TIME) * 1000),
+                        'attempt'  => $attempt,
+                    ]);
                     $data = json_decode((string) curl_multi_getcontent($ch), true);
                     $results[$key] = ['status' => $code, 'data' => ($code === 200 && is_array($data)) ? $data : null];
                     if (in_array($code, self::RETRYABLE, true)) $retry[$key] = $chunk[$key];
@@ -135,7 +142,7 @@ final class Dhis2Client
 
     public static function error(int $status, string $endpoint): HttpError
     {
-        error_log("DHIS2 HTTP $status sur $endpoint");
+        Logger::warning('dhis2_error', ['endpoint' => $endpoint, 'status' => $status]);
         return match (true) {
             $status === 0   => new HttpError(504, 'dhis2_unreachable', 'Le serveur DHIS2 ne répond pas.'),
             $status === 401 => new HttpError(502, 'dhis2_auth', 'DHIS2 a refusé les identifiants configurés.'),

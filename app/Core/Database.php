@@ -50,7 +50,7 @@ final class Database
         try {
             self::$pdo = new PDO($dsn, Config::get('DB_USER'), Config::get('DB_PASS', ''), $options);
         } catch (PDOException $e) {
-            error_log('Connexion base de données : ' . $e->getMessage());
+            Logger::error('db_connection_failed', ['error' => $e]);
             throw new HttpError(503, 'db_unreachable', 'Impossible de joindre la base de données.');
         }
 
@@ -89,6 +89,9 @@ final class Database
             cle VARCHAR(64) PRIMARY KEY, valeur VARCHAR(255) NOT NULL)' . $suffix);
         $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
             ip_key CHAR(40) NOT NULL, ts INT UNSIGNED NOT NULL, INDEX idx_login (ip_key, ts))' . $suffix);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS rate_limits (
+            ip_key CHAR(40) NOT NULL, bucket INT UNSIGNED NOT NULL, hits INT UNSIGNED NOT NULL DEFAULT 0,
+            PRIMARY KEY (ip_key, bucket))' . $suffix);
         $pdo->exec('CREATE TABLE IF NOT EXISTS series_cache (
             commune_id INT NOT NULL, source VARCHAR(10) NOT NULL, indicator VARCHAR(100) NOT NULL,
             `month` CHAR(7) NOT NULL, `value` DOUBLE NOT NULL, n_days SMALLINT UNSIGNED DEFAULT NULL,

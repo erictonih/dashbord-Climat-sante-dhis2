@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Database;
+use App\Core\Logger;
 use App\Core\HttpError;
 use App\Dhis2\Dhis2Client;
 use App\Dhis2\Dhis2Repository;
@@ -97,7 +98,7 @@ final class HealthImport
                 $pdo->commit();
             } catch (\Throwable $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
-                error_log("Import santé, commune « {$mapping['commune']} » : " . $e->getMessage());
+                Logger::warning('health_import_commune_failed', ['commune' => $mapping['commune'], 'error' => $e]);
                 $lines = 0;
                 $error = "écriture en base échouée";
             }

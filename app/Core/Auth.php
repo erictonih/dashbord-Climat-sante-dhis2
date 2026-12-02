@@ -127,7 +127,7 @@ final class Auth
             Database::ensureTechnicalTables();
             return Database::pdo();
         } catch (\Throwable $e) {
-            error_log('login_attempts : ' . $e->getMessage());
+            Logger::warning('login_attempts_unavailable', ['error' => $e]);
             return null;
         }
     }

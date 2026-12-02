@@ -3,7 +3,7 @@
 $base = getenv('TEST_URL') ?: 'http://127.0.0.1:8000';
 $pdo = new PDO('mysql:host=' . getenv('DB_HOST') . ';dbname=' . getenv('DB_NAME'), getenv('DB_USER'), getenv('DB_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if (!str_contains((string) getenv('DB_NAME'), 'test')) exit("Refus : la base doit contenir « test » dans son nom.\n");
-foreach (['communes', 'climat', 'sante', 'dhis2_ou_mapping', 'dhis2_de_mapping', 'app_state', 'login_attempts', 'series_cache', 'forecast_results', 'jobs', 'alerts', 'correlations'] as $t) $pdo->exec("DROP TABLE IF EXISTS $t");
+foreach (['communes', 'climat', 'sante', 'dhis2_ou_mapping', 'dhis2_de_mapping', 'app_state', 'login_attempts', 'rate_limits', 'series_cache', 'forecast_results', 'jobs', 'alerts', 'correlations'] as $t) $pdo->exec("DROP TABLE IF EXISTS $t");
 $pdo->exec(file_get_contents(__DIR__ . '/../sql/schema.sql'));
 foreach (glob('/tmp/login-*.json') as $f) unlink($f);
 $ins = $pdo->prepare('INSERT INTO communes (code, nom, district, region, latitude, longitude) VALUES (?,?,?,?,?,?)');
@@ -130,6 +130,18 @@ foreach (['sante', 'climat', 'mapping'] as $job) {
     $r = http('GET', "/cron/$job", ['Authorization: Bearer ' . getenv('CRON_SECRET')], null, false);
     check("cron $job", $r['status'] === 200, $r['body']);
 }
+echo "Limitation du débit\n";
+$r = http('GET', '/api/v1/alerts');
+check('en-têtes X-RateLimit présents', $r['status'] === 200 && preg_match('/^X-RateLimit-Limit: 100\s*$/mi', $r['headers']) === 1 && preg_match('/^X-RateLimit-Remaining: \d+/mi', $r['headers']) === 1, $r['headers']);
+$ipKey = substr(hash_hmac('sha256', 'rl|127.0.0.1', (string) getenv('APP_SECRET')), 0, 40);
+$bucket = intdiv(time(), 60);
+foreach ([$bucket, $bucket + 1] as $b) $pdo->prepare('INSERT INTO rate_limits (ip_key, bucket, hits) VALUES (?, ?, 100) ON DUPLICATE KEY UPDATE hits = 100')->execute([$ipKey, $b]);
+$r = http('GET', '/api/v1/alerts');
+check('101e requête de la minute refusée (429)', $r['status'] === 429 && ($r['json']['error']['code'] ?? '') === 'rate_limited'
+    && preg_match('/^Retry-After: \d+/mi', $r['headers']) === 1 && !empty($r['json']['meta']['request_id']), $r['headers'] . $r['body']);
+check('les pages HTML ne sont pas limitées', http('GET', '/')['status'] === 200);
+$pdo->exec('DELETE FROM rate_limits');
+check('le débit est rétabli une fois la fenêtre vidée', http('GET', '/api/v1/alerts')['status'] === 200);
 echo "Déconnexion et force brute\n";
 check('déconnexion', http('POST', '/logout', [], "csrf=$csrf")['status'] === 303 && http('GET', '/api/communes')['status'] === 401);
 for ($i = 0; $i < 5; $i++) http('POST', '/login', [], 'utilisateur=admin&mot_de_passe=faux');
