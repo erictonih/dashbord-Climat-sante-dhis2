@@ -13,7 +13,7 @@ final class AlertServiceTest extends TestCase
         $pdo->exec((string)file_get_contents(__DIR__.'/../../sql/schema.sql'));
         $pdo->exec((string)file_get_contents(__DIR__.'/../../sql/migrations/005_jobs_alerts.sql'));
         $pdo->exec("INSERT INTO communes(code,nom) VALUES('A','Alpha')"); $id=(int)$pdo->lastInsertId();
-        $q=$pdo->prepare("INSERT INTO series_cache(commune_id,source,indicator,month,value) VALUES(?,'sante','paludisme',?,?)");
+        $q=$pdo->prepare("INSERT INTO series_cache(commune_id,source,indicator,`month`,value) VALUES(?,'sante','paludisme',?,?)");
         for($i=1;$i<=7;$i++) $q->execute([$id,sprintf('2025-%02d',$i),10.0+($i%2)]);
         $q->execute([$id,'2025-08',100.0]); SeriesCacheService::forget();
         $s=new AlertService(); $a=$s->scan(); $b=$s->scan();
