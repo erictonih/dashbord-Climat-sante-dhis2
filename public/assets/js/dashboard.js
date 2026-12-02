@@ -114,7 +114,9 @@
       box.replaceChildren(
         el('p', { class: 'corr-value' }, r.coefficient == null ? '—' : number(r.coefficient, 2)),
         el('p', {}, r.interpretation),
-        el('p', { class: 'muted small' }, `${r.nb_observations} observation(s) commune × mois`));
+        el('p', { class: 'muted small' }, r.global.p == null
+          ? `${r.nb_observations} observation(s) commune × mois`
+          : `p = ${number(r.global.p, 3)} · ${r.nb_observations} observation(s) sur ${r.lags[r.lag]?.communes ?? 0} commune(s)`));
     } catch (error) {
       if (!signal?.aborted) box.replaceChildren(el('p', { class: 'muted' }, error.message));
     }

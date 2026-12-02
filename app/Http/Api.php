@@ -79,10 +79,13 @@ final class Api
 
     public function correlation(): array
     {
+        $maxLag = Request::int('maxLag', 3, 0, 3);
         return (new DashboardService())->correlation(
             Request::string('climat', 30) ?? 'temperature',
             Request::string('maladie', 100, true),
-            Request::string('commune'));
+            Request::string('commune'),
+            $maxLag,
+            Request::int('lag', 0, 0, $maxLag));
     }
 
     public function map(): array

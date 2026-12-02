@@ -104,7 +104,11 @@ check('POST API origine étrangère → 403', http('POST', '/api/communes', ['Co
 $r = http('GET', '/api/dashboard/series?mois=6'); check('séries : une ligne par jour', count($r['json']['climat']) === 101, count($r['json']['climat'] ?? []));
 check('cache privé sur les lectures', str_contains($r['headers'], 'Cache-Control: private'));
 check('filtres', count(http('GET', '/api/dashboard/filters')['json']['communes']) === 5);
-$r = http('GET', '/api/correlation?maladie=paludisme&climat=temperature'); check('corrélation', $r['status'] === 200 && $r['json']['nb_observations'] > 0, $r['body']);
+$r = http('GET', '/api/correlation?maladie=paludisme&climat=temperature'); check('corrélation (format global / par commune / décalages)',
+    $r['status'] === 200 && isset($r['json']['global']['n'], $r['json']['per_commune']) && count($r['json']['lags']) === 4 && array_key_exists('coefficient', $r['json']), $r['body']);
+$r = http('GET', '/api/correlation?maladie=paludisme&climat=precipitation&maxLag=1&lag=5'); check('maxLag borne les décalages',
+    $r['status'] === 200 && count($r['json']['lags']) === 2 && $r['json']['lag'] === 1, $r['body']);
+check('maxLag invalide ignoré par bornage', http('GET', '/api/correlation?maladie=paludisme&maxLag=99')['status'] === 200);
 check('variable injectée refusée', http('GET', '/api/correlation?maladie=paludisme&climat=' . urlencode('1) --'))['status'] === 422);
 $r = http('GET', '/api/map'); check('carte', count($r['json']['communes']) === 5, $r['body']);
 
