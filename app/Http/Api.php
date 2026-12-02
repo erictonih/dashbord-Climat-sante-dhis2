@@ -12,6 +12,7 @@ use App\Dhis2\Dhis2Repository;
 use App\Services\ClimateImport;
 use App\Services\CommuneService;
 use App\Services\DashboardService;
+use App\Services\ForecastRunner;
 use App\Services\HealthImport;
 use App\Services\MappingService;
 
@@ -27,6 +28,7 @@ final class Api
             'GET /api/dashboard/series'        => ['series', 60],
             'GET /api/dashboard/filters'       => ['filters', 120],
             'GET /api/correlation'             => ['correlation', 60],
+            'GET /api/v1/forecast'             => ['forecast', 60],
             'GET /api/map'                     => ['map', 120],
             'GET /api/communes'                => ['communes'],
             'POST /api/communes'               => ['createCommune'],
@@ -86,6 +88,14 @@ final class Api
             Request::string('commune'),
             $maxLag,
             Request::int('lag', 0, 0, $maxLag));
+    }
+
+    public function forecast(): array
+    {
+        return (new ForecastRunner())->run(
+            Request::string('commune'),
+            Request::string('maladie', 100, true),
+            Request::int('horizon', 6, 1, 12));
     }
 
     public function map(): array

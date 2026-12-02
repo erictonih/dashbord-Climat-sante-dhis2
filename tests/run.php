@@ -3,7 +3,7 @@
 $base = getenv('TEST_URL') ?: 'http://127.0.0.1:8000';
 $pdo = new PDO('mysql:host=' . getenv('DB_HOST') . ';dbname=' . getenv('DB_NAME'), getenv('DB_USER'), getenv('DB_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if (!str_contains((string) getenv('DB_NAME'), 'test')) exit("Refus : la base doit contenir « test » dans son nom.\n");
-foreach (['communes', 'climat', 'sante', 'dhis2_ou_mapping', 'dhis2_de_mapping', 'app_state', 'login_attempts', 'series_cache', 'correlations'] as $t) $pdo->exec("DROP TABLE IF EXISTS $t");
+foreach (['communes', 'climat', 'sante', 'dhis2_ou_mapping', 'dhis2_de_mapping', 'app_state', 'login_attempts', 'series_cache', 'forecast_results', 'correlations'] as $t) $pdo->exec("DROP TABLE IF EXISTS $t");
 $pdo->exec(file_get_contents(__DIR__ . '/../sql/schema.sql'));
 foreach (glob('/tmp/login-*.json') as $f) unlink($f);
 $ins = $pdo->prepare('INSERT INTO communes (code, nom, district, region, latitude, longitude) VALUES (?,?,?,?,?,?)');
@@ -107,6 +107,11 @@ $sums = $pdo->query("SELECT (SELECT COALESCE(SUM(value),0) FROM series_cache WHE
 check('cache santé cohérent avec la table sante', (float) $sums[0] === (float) $sums[1] && $sums[0] > 0, $sums);
 $tot = array_sum(array_column(http('GET', '/api/dashboard/series?mois=6')['json']['maladies'], 'total'));
 check('séries santé issues du cache = table sante', $tot == $sums[1], [$tot, $sums]);
+$r = http('GET', '/api/v1/forecast?maladie=paludisme&horizon=3'); check('prévision : métriques toujours présentes',
+    $r['status'] === 200 && array_key_exists('mae', $r['json']) && array_key_exists('n_train', $r['json']) && is_array($r['json']['previsions']) && is_array($r['json']['avertissements']), $r['body']);
+check('prévision : maladie obligatoire', http('GET', '/api/v1/forecast')['status'] === 422);
+check('prévision : commune inconnue → 404', http('GET', '/api/v1/forecast?maladie=paludisme&commune=Nulle')['status'] === 404);
+check('prévision : horizon borné', http('GET', '/api/v1/forecast?maladie=paludisme&horizon=99')['json']['horizon'] === 12);
 check('filtres', count(http('GET', '/api/dashboard/filters')['json']['communes']) === 5);
 $r = http('GET', '/api/correlation?maladie=paludisme&climat=temperature'); check('corrélation (format global / par commune / décalages)',
     $r['status'] === 200 && isset($r['json']['global']['n'], $r['json']['per_commune']) && count($r['json']['lags']) === 4 && array_key_exists('coefficient', $r['json']), $r['body']);

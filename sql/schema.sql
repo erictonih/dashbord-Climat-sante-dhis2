@@ -75,6 +75,24 @@ CREATE TABLE IF NOT EXISTS series_cache (
     KEY idx_series_lookup (source, indicator, `month`)
 ) DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS forecast_results (
+    commune_id INT NOT NULL DEFAULT 0,
+    maladie VARCHAR(100) NOT NULL,
+    `month` CHAR(7) NOT NULL,
+    origin CHAR(7) NOT NULL,
+    horizon TINYINT UNSIGNED NOT NULL,
+    `value` DOUBLE NOT NULL,
+    lower DOUBLE NOT NULL,
+    upper DOUBLE NOT NULL,
+    model VARCHAR(12) NOT NULL,
+    mae DOUBLE DEFAULT NULL,
+    rmse DOUBLE DEFAULT NULL,
+    n_train INT NOT NULL DEFAULT 0,
+    n_test INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (commune_id, maladie, `month`)
+) DEFAULT CHARSET=utf8mb4;
+
 -- Index conseillés sur une base existante (à exécuter une seule fois, après vérification) :
 -- ALTER TABLE climat ADD INDEX idx_climat_commune_date (commune, date), ADD INDEX idx_climat_date (date);
 -- ALTER TABLE sante  ADD INDEX idx_sante_commune_date (commune, date, maladie), ADD INDEX idx_sante_date (date);

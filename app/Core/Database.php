@@ -95,6 +95,12 @@ final class Database
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (commune_id, source, indicator, `month`),
             KEY idx_series_lookup (source, indicator, `month`))' . $suffix);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS forecast_results (
+            commune_id INT NOT NULL DEFAULT 0, maladie VARCHAR(100) NOT NULL, `month` CHAR(7) NOT NULL,
+            origin CHAR(7) NOT NULL, horizon TINYINT UNSIGNED NOT NULL, `value` DOUBLE NOT NULL,
+            lower DOUBLE NOT NULL, upper DOUBLE NOT NULL, model VARCHAR(12) NOT NULL,
+            mae DOUBLE DEFAULT NULL, rmse DOUBLE DEFAULT NULL, n_train INT NOT NULL DEFAULT 0, n_test INT NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (commune_id, maladie, `month`))' . $suffix);
         $done = true;
     }
 }
