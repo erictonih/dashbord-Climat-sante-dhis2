@@ -157,6 +157,17 @@ const App = (() => {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggle(false); });
   document.getElementById('deconnexion').addEventListener('submit', clearCache);
 
+
+  // Fraîcheur globale : dates réellement présentes dans les deux sources.
+  const freshness = document.getElementById('fraicheur');
+  if (freshness) {
+    get('/api/dashboard/summary').then(({ climat, sante }) => {
+      const date = (value) => value ? new Date(value.length === 7 ? value + '-01T00:00:00' : value + 'T00:00:00').toLocaleDateString('fr-FR') : 'indisponible';
+      freshness.textContent = 'Climat : ' + date(climat.jusqu_au) + ' · Santé : ' + date(sante.mois);
+      freshness.title = 'Dernières périodes présentes dans la base de données';
+      freshness.classList.toggle('stale', !climat.jusqu_au || !sante.mois);
+    }).catch(() => { freshness.textContent = 'Fraîcheur des données indisponible'; freshness.classList.add('stale'); });
+  }
   get('/api/status').then(({ base, dhis2 }) => {
     const messages = [];
     if (!base.configuree) messages.push('La base de données n’est pas encore configurée (variables DB_HOST, DB_NAME, DB_USER, DB_PASS).');

@@ -3,6 +3,11 @@
   const { el, get, cached, debounce, toast } = App;
   const $ = (id) => document.getElementById(id);
   const charts = {};
+
+  const urlParams = new URLSearchParams(location.search);
+  $('commune').value = urlParams.get('commune') || '';
+  $('mois').value = ['3','6','12','24','60'].includes(urlParams.get('mois')) ? urlParams.get('mois') : '6';
+
   let diseases = [];
   let controller;
   let lastSeries;
@@ -122,7 +127,20 @@
     }
   }
 
-  const reload = debounce(() => load(), 250);
+  const syncUrl = () => {
+    const p = new URLSearchParams(location.search);
+    const commune = $('commune').value.trim();
+    if (commune) p.set('commune', commune); else p.delete('commune');
+    if ($('mois').value !== '6') p.set('mois', $('mois').value); else p.delete('mois');
+    history.replaceState(null, '', location.pathname + (p.size ? '?' + p.toString() : ''));
+  };
+  const reload = debounce(() => { syncUrl(); load(); }, 250);
+  window.addEventListener('popstate', () => {
+    const p = new URLSearchParams(location.search);
+    $('commune').value = p.get('commune') || '';
+    $('mois').value = ['3','6','12','24','60'].includes(p.get('mois')) ? p.get('mois') : '6';
+    load();
+  });
   $('commune').addEventListener('change', reload);
   $('commune').addEventListener('search', reload);
   $('mois').addEventListener('change', reload);

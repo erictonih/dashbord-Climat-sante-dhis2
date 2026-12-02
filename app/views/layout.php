@@ -29,7 +29,7 @@
           '/import-dhis2' => ['Import DHIS2', 'M12 3C7.6 3 4 4.3 4 6s3.6 3 8 3 8-1.3 8-3-3.6-3-8-3zM4 9v4c0 1.7 3.6 3 8 3s8-1.300 8-3V9c-1.700 1.300-4.600 2-8 2s-6.300-.7-8-2zm0 7v2c0 1.700 3.600 3 8 3s8-1.300 8-3v-2c-1.700 1.300-4.600 2-8 2s-6.300-.700-8-2z'],
       ];
       foreach ($links as $href => [$label, $icon]): ?>
-        <a href="<?= $href ?>" <?= ($path ?? '') === $href ? 'aria-current="page"' : '' ?>>
+        <a href="<?= $href ?>" <?= ($href === '/imports' ? $activeImports : (($path ?? '') === $href)) ? 'aria-current="page"' : '' ?>>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="<?= $icon ?>"/></svg><?= View::e($label) ?>
         </a>
       <?php endforeach; ?>

@@ -155,3 +155,24 @@ dialog form { display: grid; gap: .75rem; }
   .filters label { flex: 1 1 150px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Étape 7 — navigation, fraîcheur et composants analytiques */
+.eyebrow { color:var(--muted);font-size:.72rem;font-weight:800;letter-spacing:.11em; }
+.app-toolbar { display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.65rem clamp(1rem,3vw,2.5rem);border-bottom:1px solid var(--line);background:var(--surface); }
+.freshness { display:inline-flex;align-items:center;gap:.45rem;color:var(--accent-strong);background:var(--accent-soft);border-radius:99px;padding:.35rem .75rem;font-size:.78rem;font-weight:700; }
+.freshness::before { content:"";width:.48rem;height:.48rem;border-radius:50%;background:currentColor; }
+.freshness.stale { color:var(--danger);background:var(--danger-soft); }
+.nav-sub { display:grid;gap:.15rem;margin:.15rem 0 .45rem 2.25rem;padding-left:.65rem;border-left:1px solid rgb(207 226 222 / .35); }
+.nav-sub a { color:var(--side-text);text-decoration:none;padding:.4rem .55rem;min-height:38px;border-radius:8px;font-size:.82rem; }
+.nav-sub a:hover,.nav-sub a[aria-current] { color:#fff;background:var(--side-active); }
+.chart-tall { height:340px; }
+.notice-list { display:grid;gap:.45rem;margin:.75rem 0; }
+.notice { padding:.65rem .8rem;border-radius:9px;background:var(--warn-soft);color:var(--text);border-left:3px solid var(--risk-mid);font-size:.88rem; }
+.import-card { display:flex;flex-direction:column;align-items:flex-start;min-height:245px; }
+.import-card p { flex:1; }
+.import-icon { display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:var(--accent-soft);color:var(--accent-strong);font-size:1.35rem;margin-bottom:.8rem; }
+.steps-list { padding-left:1.35rem;display:grid;gap:.65rem; }
+.steps-list li { padding-left:.25rem; }
+input,select,button { min-height:44px; }
+@media (max-width:900px) { .app-toolbar{padding:.55rem 1rem;align-items:flex-start;flex-direction:column;gap:.35rem}.sidebar nav{padding-bottom:1rem}.nav-sub{margin-left:1.8rem} }
+@media (max-width:520px) { .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}.tile .value{font-size:1.55rem}.card{padding:.9rem}.page-head{align-items:flex-start}.freshness{border-radius:10px}.chart-tall{height:280px} }

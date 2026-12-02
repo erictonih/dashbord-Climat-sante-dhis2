@@ -97,3 +97,8 @@ Sur une base existante, exécuter `sql/migrations/005_jobs_alerts.sql` (tables a
 ## API versionnée (étape 6)
 
 Les endpoints nouveaux et évolutifs sont regroupés sous `/api/v1/*`. Le routeur recherche d'abord dans `Api::routesV1()`, puis dans les routes historiques `Api::routes()`. Les routes historiques `/api/*` (hors `/api/v1/*`) continuent de fonctionner et portent l'en-tête HTTP `Sunset: Fri, 31 Dec 2027 23:59:59 GMT` pour signaler leur retrait planifié. Toutes les réponses JSON, y compris les erreurs et les routes cron, contiennent `meta.request_id` au format UUIDv4 ; le même identifiant est aussi renvoyé dans `X-Request-ID`. L'ETag exclut ce champ volatil afin de rester stable entre requêtes identiques.
+
+
+## Interface (étape 7)
+
+La navigation principale est organisée en six rubriques : Vue d’ensemble, Carte, Analyses, Prévisions, Imports et Communes. Les deux parcours d'import (NASA POWER et DHIS2) sont accessibles comme sous-pages de la rubrique Imports. Les filtres de commune et de période du tableau de bord sont conservés dans l'URL. Le bandeau de fraîcheur indique les dernières dates réellement présentes en base pour le climat et la santé. Les fichiers CSS/JS utilisent `View::asset()`, qui ajoute une version liée au commit ou au déploiement Vercel.

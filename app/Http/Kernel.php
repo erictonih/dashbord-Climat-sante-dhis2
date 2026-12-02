@@ -16,6 +16,9 @@ final class Kernel
     private const PAGES = [
         '/'             => ['dashboard', 'Tableau de bord'],
         '/carte'        => ['carte', 'Carte des risques'],
+        '/analyses'     => ['analyses', 'Analyses climat-santé'],
+        '/previsions'   => ['previsions', 'Prévisions sanitaires'],
+        '/imports'      => ['imports', 'Imports de données'],
         '/communes'     => ['communes', 'Communes'],
         '/import-climat' => ['climat', 'Import climat'],
         '/import-dhis2' => ['dhis2', 'Import DHIS2'],

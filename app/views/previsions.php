@@ -1,0 +1,11 @@
+<div class="page-head"><div><h1>Prévisions sanitaires</h1><p class="muted">Régression ridge directe, évaluée par backtest chronologique 75/25. Prévisions indicatives.</p></div><span class="badge">Horizon maximal : 12 mois</span></div>
+<section class="card"><div class="filters"><label>Maladie <select id="forecastMaladie"><option value="">Chargement…</option></select></label>
+<label>Commune <input id="forecastCommune" list="forecastCommunes" placeholder="Toutes les communes"><datalist id="forecastCommunes"></datalist></label>
+<label>Horizon <select id="forecastHorizon"><option value="3">3 mois</option><option value="6" selected>6 mois</option><option value="9">9 mois</option><option value="12">12 mois</option></select></label>
+<button type="button" class="btn btn-primary" id="lancerForecast">Calculer</button></div></section>
+<section class="tiles"><article class="card tile"><h2>Origine des prévisions</h2><p class="value" id="forecastOrigin">—</p><p class="muted sub">Dernier mois exploitable</p></article>
+<article class="card tile"><h2>MAE (test)</h2><p class="value" id="forecastMae">—</p><p class="muted sub">Erreur absolue moyenne</p></article>
+<article class="card tile"><h2>RMSE (test)</h2><p class="value" id="forecastRmse">—</p><p class="muted sub">Erreur quadratique moyenne</p></article>
+<article class="card tile"><h2>Échantillons test</h2><p class="value" id="forecastN">—</p><p class="muted sub">Validation chronologique</p></article></section>
+<section class="card"><h2>Historique et prévisions</h2><div id="forecastWarnings" class="notice-list" aria-live="polite"></div><div class="chart chart-tall"><canvas id="graphForecast" role="img" aria-label="Historique des cas et prévisions avec intervalle d’incertitude à 95 pour cent"></canvas></div></section>
+<section class="card"><h2>Détail des prévisions</h2><div class="table-wrap"><table><thead><tr><th>Mois</th><th class="num">Prévision</th><th class="num">Borne basse 95 %</th><th class="num">Borne haute 95 %</th><th>Modèle</th></tr></thead><tbody id="forecastRows"><tr><td colspan="5" class="muted">En attente du calcul.</td></tr></tbody></table></div></section>
