@@ -21,18 +21,24 @@
     <a class="brand" href="/"><img src="<?= View::asset('favicon.svg') ?>" alt="" width="32" height="32"><span>Climat &amp; Santé<small>Madagascar</small></span></a>
     <nav aria-label="Navigation principale">
       <?php
+      $activeImports = in_array(($path ?? ''), ['/imports', '/import-climat', '/import-dhis2'], true);
       $links = [
-          '/' => ['Tableau de bord', 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z'],
-          '/carte' => ['Carte des risques', 'M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z'],
+          '/' => ['Vue d’ensemble', 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z'],
+          '/carte' => ['Carte', 'M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z'],
+          '/analyses' => ['Analyses', 'M4 19V5h2v14zm7 0V9h2v10zm7 0V3h2v16z'],
+          '/previsions' => ['Prévisions', 'M3 17l6-6 4 3 7-9 1.5 1.2-8.2 10.5-4-3-5 5z'],
+          '/imports' => ['Imports', 'M12 3v11m0 0 4-4m-4 4-4-4M4 19h16'],
           '/communes' => ['Communes', 'M4 6h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8z'],
-          '/import-climat' => ['Import climat', 'M19.4 10A7.5 7.5 0 0 0 5.3 8 6 6 0 0 0 6 20h13a5 5 0 0 0 .4-10zM12 17l-4-4h2.5V9h3v4H16z'],
-          '/import-dhis2' => ['Import DHIS2', 'M12 3C7.6 3 4 4.3 4 6s3.6 3 8 3 8-1.3 8-3-3.6-3-8-3zM4 9v4c0 1.7 3.6 3 8 3s8-1.300 8-3V9c-1.700 1.300-4.600 2-8 2s-6.300-.7-8-2zm0 7v2c0 1.700 3.600 3 8 3s8-1.300 8-3v-2c-1.700 1.300-4.600 2-8 2s-6.300-.700-8-2z'],
       ];
       foreach ($links as $href => [$label, $icon]): ?>
-        <a href="<?= $href ?>" <?= ($path ?? '') === $href ? 'aria-current="page"' : '' ?>>
+        <a href="<?= $href ?>" <?= ($href === '/imports' ? $activeImports : (($path ?? '') === $href)) ? 'aria-current="page"' : '' ?>>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="<?= $icon ?>"/></svg><?= View::e($label) ?>
         </a>
       <?php endforeach; ?>
+      <div class="nav-sub" <?= $activeImports ? '' : 'hidden' ?> aria-label="Pages d’import">
+        <a href="/import-climat" <?= ($path ?? '') === '/import-climat' ? 'aria-current="page"' : '' ?>>Données climatiques</a>
+        <a href="/import-dhis2" <?= ($path ?? '') === '/import-dhis2' ? 'aria-current="page"' : '' ?>>Données DHIS2</a>
+      </div>
     </nav>
     <form method="post" action="/logout" class="account" id="deconnexion">
       <input type="hidden" name="csrf" value="<?= View::e($csrf) ?>">
@@ -47,6 +53,7 @@
     </header>
     <main id="contenu" tabindex="-1">
       <div id="alerte" class="banner" role="status" hidden></div>
+      <div class="app-toolbar"><span class="eyebrow">SURVEILLANCE CLIMAT &amp; SANTÉ</span><span id="fraicheur" class="freshness" role="status" aria-live="polite">Vérification de l’actualisation…</span></div>
       <noscript><div class="banner">Cette application nécessite JavaScript.</div></noscript>
       <?= $content ?>
     </main>
@@ -54,7 +61,7 @@
   </div>
 </div>
 <div id="toasts" class="toasts" aria-live="polite"></div>
-<?php if ($view === 'dashboard'): ?><script src="<?= View::asset('vendor/chart.umd.js') ?>" defer></script><?php endif; ?>
+<?php if (in_array($view, ['dashboard', 'analyses', 'previsions'], true)): ?><script src="<?= View::asset('vendor/chart.umd.js') ?>" defer></script><?php endif; ?>
 <?php if ($view === 'carte'): ?><script src="<?= View::asset('vendor/leaflet.js') ?>" defer></script><?php endif; ?>
 <script src="<?= View::asset('js/app.js') ?>" defer></script>
 <script src="<?= View::asset("js/$view.js") ?>" defer></script>

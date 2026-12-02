@@ -62,7 +62,11 @@ Réponses : `{"success": true, …}` ou `{"success": false, "error": {"code", "m
 | GET / POST | `/api/communes` | Liste paginée / ajout |
 | GET | `/api/dhis2/overview`, `/dataset`, `/orgunits`, `/dataelements` | Lecture DHIS2 |
 | GET / POST | `/api/dhis2/mappings` (+ `/delete`, `/auto`) | Correspondances |
-| POST | `/api/import/sante`, `/api/import/climat` | Imports par lots |
+| POST | `/api/import/sante`, `/api/import/climat` | Imports synchrones historiques |
+| POST | `/api/v1/jobs/import` | Mise en file d’un import santé ou climat |
+| GET | `/api/v1/alerts` | Alertes statistiques |
+| GET | `/api/v1/forecast` | Prévisions mensuelles (ridge, backtest 75/25) |
+| POST | `/cron/worker` | Worker des imports (Bearer CRON_SECRET) |
 
 Les imports santé envoient **un seul appel `dataValueSets`** pour 20 unités d'organisation et
 jusqu'à 12 mois, avec nouvelles tentatives sur les erreurs passagères.
@@ -70,9 +74,7 @@ jusqu'à 12 mois, avec nouvelles tentatives sur les erreurs passagères.
 ## Tâches planifiées
 
 Déclarées dans `vercel.json` (une fois par jour) : `/cron/mapping`, `/cron/climat`, `/cron/sante`.
-Vercel envoie `Authorization: Bearer $CRON_SECRET`. Chaque exécution traite autant de lots que le
-temps le permet et reprend le lendemain à l'endroit où elle s'est arrêtée. `/cron/climat-complet`
-(toutes les communes géolocalisées) est disponible pour un déclenchement externe.
+Vercel envoie `Authorization: Bearer $CRON_SECRET`. Ces routes ajoutent désormais un job dans la file MySQL ; elles ne réalisent pas l'import dans la requête cron. Un déclencheur externe doit appeler périodiquement `POST /cron/worker` avec le même Bearer pour exécuter les lots. Le worker utilise un verrou MySQL et reprend les jobs dont le lease a expiré. `/cron/climat-complet` (toutes les communes géolocalisées) reste disponible pour un déclenchement externe.
 
 ## Développement local
 
@@ -80,3 +82,23 @@ temps le permet et reprend le lendemain à l'endroit où elle s'est arrêtée. `
 APP_ENV=local APP_SECRET=… APP_PASSWORD=… DB_HOST=127.0.0.1 … php -S 127.0.0.1:8000 -t public dev/router.php
 ./tests/run.sh      # base MySQL « climat_test », utilisateur test/test
 ```
+
+
+## Jobs et alertes (étape 5)
+
+Exécutez `sql/migrations/005_jobs_alerts.sql` sur une base existante (les tables sont aussi créées automatiquement). Les routes `/cron/mapping`, `/cron/climat` et `/cron/sante` ajoutent maintenant des jobs ; elles ne réalisent plus les imports pendant la requête. Un déclencheur externe doit appeler périodiquement `POST /cron/worker` avec `Authorization: Bearer $CRON_SECRET`. Les imports manuels `/api/import/*` restent synchrones.
+
+
+## Jobs et alertes (étape 5)
+
+Sur une base existante, exécuter `sql/migrations/005_jobs_alerts.sql` (tables additives). Les imports manuels `/api/import/*` restent synchrones ; `/api/v1/jobs/import` les place dans la file. `/api/v1/alerts` expose les anomalies de cas (z-score > 2) et les corrélations significatives (p < 0,05). Voir `docs/etape-5-notes-de-migration.md`.
+
+
+## API versionnée (étape 6)
+
+Les endpoints nouveaux et évolutifs sont regroupés sous `/api/v1/*`. Le routeur recherche d'abord dans `Api::routesV1()`, puis dans les routes historiques `Api::routes()`. Les routes historiques `/api/*` (hors `/api/v1/*`) continuent de fonctionner et portent l'en-tête HTTP `Sunset: Fri, 31 Dec 2027 23:59:59 GMT` pour signaler leur retrait planifié. Toutes les réponses JSON, y compris les erreurs et les routes cron, contiennent `meta.request_id` au format UUIDv4 ; le même identifiant est aussi renvoyé dans `X-Request-ID`. L'ETag exclut ce champ volatil afin de rester stable entre requêtes identiques.
+
+
+## Interface (étape 7)
+
+La navigation principale est organisée en six rubriques : Vue d’ensemble, Carte, Analyses, Prévisions, Imports et Communes. Les deux parcours d'import (NASA POWER et DHIS2) sont accessibles comme sous-pages de la rubrique Imports. Les filtres de commune et de période du tableau de bord sont conservés dans l'URL. Le bandeau de fraîcheur indique les dernières dates réellement présentes en base pour le climat et la santé. Les fichiers CSS/JS utilisent `View::asset()`, qui ajoute une version liée au commit ou au déploiement Vercel.

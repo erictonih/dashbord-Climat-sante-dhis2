@@ -3,6 +3,11 @@
   const { el, get, cached, debounce, toast } = App;
   const $ = (id) => document.getElementById(id);
   const charts = {};
+
+  const urlParams = new URLSearchParams(location.search);
+  $('commune').value = urlParams.get('commune') || '';
+  $('mois').value = ['3','6','12','24','60'].includes(urlParams.get('mois')) ? urlParams.get('mois') : '6';
+
   let diseases = [];
   let controller;
   let lastSeries;
@@ -22,7 +27,7 @@
   function renderSummary({ climat, sante }) {
     const period = climat.jusqu_au ? `30 jours jusqu’au ${day(climat.jusqu_au)}` : 'Aucune donnée climatique';
     tile('temperature', climat.temperature == null ? '—' : `${number(climat.temperature)} °C`, period);
-    tile('precipitation', climat.precipitation == null ? '—' : `${number(climat.precipitation)} mm`, climat.jusqu_au ? `Moyenne par jour · ${period}` : period);
+    tile('precipitation', climat.precipitation == null ? '—' : `${number(climat.precipitation)} mm`, climat.jusqu_au ? `Cumul sur 30 jours · ${period}` : period);
     tile('humidite', climat.humidite == null ? '—' : `${number(climat.humidite, 0)} %`, period);
     let sub = sante.mois ? month(sante.mois) : 'Aucune donnée sanitaire';
     if (sante.cas_precedent != null) {
@@ -114,13 +119,28 @@
       box.replaceChildren(
         el('p', { class: 'corr-value' }, r.coefficient == null ? '—' : number(r.coefficient, 2)),
         el('p', {}, r.interpretation),
-        el('p', { class: 'muted small' }, `${r.nb_observations} observation(s) commune × mois`));
+        el('p', { class: 'muted small' }, r.global.p == null
+          ? `${r.nb_observations} observation(s) commune × mois`
+          : `p = ${number(r.global.p, 3)} · ${r.nb_observations} observation(s) sur ${r.lags[r.lag]?.communes ?? 0} commune(s)`));
     } catch (error) {
       if (!signal?.aborted) box.replaceChildren(el('p', { class: 'muted' }, error.message));
     }
   }
 
-  const reload = debounce(() => load(), 250);
+  const syncUrl = () => {
+    const p = new URLSearchParams(location.search);
+    const commune = $('commune').value.trim();
+    if (commune) p.set('commune', commune); else p.delete('commune');
+    if ($('mois').value !== '6') p.set('mois', $('mois').value); else p.delete('mois');
+    history.replaceState(null, '', location.pathname + (p.size ? '?' + p.toString() : ''));
+  };
+  const reload = debounce(() => { syncUrl(); load(); }, 250);
+  window.addEventListener('popstate', () => {
+    const p = new URLSearchParams(location.search);
+    $('commune').value = p.get('commune') || '';
+    $('mois').value = ['3','6','12','24','60'].includes(p.get('mois')) ? p.get('mois') : '6';
+    load();
+  });
   $('commune').addEventListener('change', reload);
   $('commune').addEventListener('search', reload);
   $('mois').addEventListener('change', reload);

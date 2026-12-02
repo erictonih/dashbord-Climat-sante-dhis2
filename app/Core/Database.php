@@ -50,7 +50,7 @@ final class Database
         try {
             self::$pdo = new PDO($dsn, Config::get('DB_USER'), Config::get('DB_PASS', ''), $options);
         } catch (PDOException $e) {
-            error_log('Connexion base de données : ' . $e->getMessage());
+            Logger::error('db_connection_failed', ['error' => $e]);
             throw new HttpError(503, 'db_unreachable', 'Impossible de joindre la base de données.');
         }
 
@@ -87,6 +87,43 @@ final class Database
             maladie VARCHAR(100) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)' . $suffix);
         $pdo->exec('CREATE TABLE IF NOT EXISTS app_state (
             cle VARCHAR(64) PRIMARY KEY, valeur VARCHAR(255) NOT NULL)' . $suffix);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
+            ip_key CHAR(40) NOT NULL, ts INT UNSIGNED NOT NULL, INDEX idx_login (ip_key, ts))' . $suffix);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS rate_limits (
+            ip_key CHAR(40) NOT NULL, bucket INT UNSIGNED NOT NULL, hits INT UNSIGNED NOT NULL DEFAULT 0,
+            PRIMARY KEY (ip_key, bucket))' . $suffix);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS series_cache (
+            commune_id INT NOT NULL, source VARCHAR(10) NOT NULL, indicator VARCHAR(100) NOT NULL,
+            `month` CHAR(7) NOT NULL, `value` DOUBLE NOT NULL, n_days SMALLINT UNSIGNED DEFAULT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (commune_id, source, indicator, `month`),
+            KEY idx_series_lookup (source, indicator, `month`))' . $suffix);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS forecast_results (
+            commune_id INT NOT NULL DEFAULT 0, maladie VARCHAR(100) NOT NULL, `month` CHAR(7) NOT NULL,
+            origin CHAR(7) NOT NULL, horizon TINYINT UNSIGNED NOT NULL, `value` DOUBLE NOT NULL,
+            lower DOUBLE NOT NULL, upper DOUBLE NOT NULL, model VARCHAR(12) NOT NULL,
+            mae DOUBLE DEFAULT NULL, rmse DOUBLE DEFAULT NULL, n_train INT NOT NULL DEFAULT 0, n_test INT NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (commune_id, maladie, `month`))' . $suffix);
+
+        $pdo->exec('CREATE TABLE IF NOT EXISTS jobs (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, type VARCHAR(32) NOT NULL, payload JSON NOT NULL,
+            result JSON DEFAULT NULL, status ENUM("pending","running","completed","failed") NOT NULL DEFAULT "pending",
+            priority SMALLINT NOT NULL DEFAULT 0, attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            max_attempts TINYINT UNSIGNED NOT NULL DEFAULT 5, available_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            locked_at DATETIME DEFAULT NULL, locked_by VARCHAR(120) DEFAULT NULL, dedupe_key VARCHAR(190) DEFAULT NULL,
+            last_error VARCHAR(2000) DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_jobs_dedupe (dedupe_key), KEY idx_jobs_claim (status, available_at, priority, id),
+            KEY idx_jobs_lease (status, locked_at))' . $suffix);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS alerts (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, fingerprint CHAR(64) NOT NULL, type VARCHAR(24) NOT NULL,
+            severity VARCHAR(16) NOT NULL DEFAULT "info", commune_id INT DEFAULT NULL, commune VARCHAR(150) NOT NULL,
+            maladie VARCHAR(100) DEFAULT NULL, indicator VARCHAR(100) DEFAULT NULL, period CHAR(7) NOT NULL,
+            value DOUBLE DEFAULT NULL, z_score DOUBLE DEFAULT NULL, correlation DOUBLE DEFAULT NULL, p_value DOUBLE DEFAULT NULL,
+            lag TINYINT UNSIGNED DEFAULT NULL, message VARCHAR(500) NOT NULL,
+            status ENUM("unread","read","dismissed") NOT NULL DEFAULT "unread", created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_alert_fingerprint (fingerprint), KEY idx_alerts_status_created (status, created_at),
+            KEY idx_alerts_commune_period (commune_id, period))' . $suffix);
         $done = true;
     }
 }

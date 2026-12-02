@@ -9,16 +9,19 @@ use App\Core\HttpError;
 use App\Core\Request;
 use App\Dhis2\Dhis2Client;
 use App\Dhis2\Dhis2Repository;
+use App\Services\AlertService;
+use App\Services\JobService;
 use App\Services\ClimateImport;
 use App\Services\CommuneService;
 use App\Services\DashboardService;
+use App\Services\ForecastRunner;
 use App\Services\HealthImport;
 use App\Services\MappingService;
 
 /** Points d'entrée JSON : validation des paramètres puis appel des services. */
 final class Api
 {
-    /** @return array<string, array{0:string, 1?:int}> "MÉTHODE chemin" => [méthode, cache en secondes] */
+    /** Routes historiques, maintenues pour compatibilité. */
     public static function routes(): array
     {
         return [
@@ -40,6 +43,16 @@ final class Api
             'POST /api/dhis2/mappings/auto'    => ['autoMapping'],
             'POST /api/import/sante'           => ['importHealth'],
             'POST /api/import/climat'          => ['importClimate'],
+        ];
+    }
+
+    /** Routes de la version stable v1 ; résolues avant les routes historiques. */
+    public static function routesV1(): array
+    {
+        return [
+            'GET /api/v1/forecast'      => ['forecast', 60],
+            'POST /api/v1/jobs/import'  => ['enqueueImport'],
+            'GET /api/v1/alerts'        => ['alerts'],
         ];
     }
 
@@ -79,10 +92,49 @@ final class Api
 
     public function correlation(): array
     {
+        $maxLag = Request::int('maxLag', 3, 0, 3);
         return (new DashboardService())->correlation(
             Request::string('climat', 30) ?? 'temperature',
             Request::string('maladie', 100, true),
-            Request::string('commune'));
+            Request::string('commune'),
+            $maxLag,
+            Request::int('lag', 0, 0, $maxLag));
+    }
+
+    public function forecast(): array
+    {
+        return (new ForecastRunner())->run(
+            Request::string('commune'),
+            Request::string('maladie', 100, true),
+            Request::int('horizon', 6, 1, 12));
+    }
+
+    public function enqueueImport(): array
+    {
+        $type = Request::string('type', 20, true);
+        $queue = new JobService();
+        if ($type === 'sante') {
+            $periods = HealthImport::months(Request::string('debut', 6, true), Request::string('fin', 6, true));
+            $payload = ['periods' => $periods, 'limit' => Request::int('limit', 20, 1, 100),
+                'offset' => 0, 'commune' => Request::string('commune')];
+            $id = $queue->enqueue('health_import', $payload);
+        } elseif ($type === 'climat') {
+            $start = Request::date('debut', 'Y-m-d', date('Y-m-d', strtotime('-30 days')));
+            $end = Request::date('fin', 'Y-m-d', date('Y-m-d'));
+            if ($start > $end) throw new HttpError(422, 'invalid_input', 'La date de début doit précéder la date de fin.');
+            $payload = ['start' => str_replace('-', '', $start), 'end' => str_replace('-', '', $end),
+                'limit' => Request::int('limit', 10, 1, 50), 'offset' => 0,
+                'commune' => Request::string('commune'), 'onlyMapped' => Request::bool('mappees', true)];
+            $id = $queue->enqueue('climate_import', $payload);
+        } else {
+            throw new HttpError(422, 'invalid_input', 'Type d’import attendu : sante ou climat.');
+        }
+        return ['job_id' => $id, 'status' => 'pending'];
+    }
+
+    public function alerts(): array
+    {
+        return (new AlertService())->list(Request::int('limit', 50, 1, 200), Request::bool('non_lues', false));
     }
 
     public function map(): array

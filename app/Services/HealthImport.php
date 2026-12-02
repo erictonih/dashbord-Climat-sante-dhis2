@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Database;
+use App\Core\Logger;
 use App\Core\HttpError;
 use App\Dhis2\Dhis2Client;
 use App\Dhis2\Dhis2Repository;
@@ -68,11 +69,14 @@ final class HealthImport
         $insert = $pdo->prepare('INSERT INTO sante (commune, date, maladie, nb_cas) VALUES (?, ?, ?, ?)');
         $update = $pdo->prepare('UPDATE sante SET nb_cas = ? WHERE id = ?');
 
+        $cache = new SeriesCacheService();
         $results = [];
-        $pdo->beginTransaction();
-        try {
-            foreach ($mappings as $mapping) {
-                $lines = 0;
+        foreach ($mappings as $mapping) {
+            // Une transaction par commune : l'échec d'une commune n'annule pas les autres.
+            $lines = 0;
+            $error = in_array($mapping['ou_id'], $response['failed'], true) ? 'refusée par DHIS2' : null;
+            $pdo->beginTransaction();
+            try {
                 foreach ($sums[$mapping['ou_id']] ?? [] as $period => $elements) {
                     // Plusieurs éléments associés à la même maladie s'additionnent.
                     $byDisease = [];
@@ -91,14 +95,15 @@ final class HealthImport
                         $lines++;
                     }
                 }
-                $failed = in_array($mapping['ou_id'], $response['failed'], true);
-                $results[] = ['commune' => $mapping['commune'], 'lignes' => $lines,
-                    'erreur' => $failed ? 'refusée par DHIS2' : null];
+                $pdo->commit();
+            } catch (\Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                Logger::warning('health_import_commune_failed', ['commune' => $mapping['commune'], 'error' => $e]);
+                $lines = 0;
+                $error = "écriture en base échouée";
             }
-            $pdo->commit();
-        } catch (\Throwable $e) {
-            $pdo->rollBack();
-            throw $e;
+            if ($lines > 0) $cache->refreshByName($mapping['commune']);
+            $results[] = ['commune' => $mapping['commune'], 'lignes' => $lines, 'erreur' => $error];
         }
 
         $next = $offset + count($mappings);

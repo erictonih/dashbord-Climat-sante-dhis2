@@ -124,12 +124,10 @@ final class Auth
     {
         if (!Database::isConfigured()) return null;
         try {
-            $pdo = Database::pdo();
-            $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
-                ip_key CHAR(40) NOT NULL, ts INT UNSIGNED NOT NULL, INDEX idx_login (ip_key, ts))');
-            return $pdo;
+            Database::ensureTechnicalTables();
+            return Database::pdo();
         } catch (\Throwable $e) {
-            error_log('login_attempts : ' . $e->getMessage());
+            Logger::warning('login_attempts_unavailable', ['error' => $e]);
             return null;
         }
     }

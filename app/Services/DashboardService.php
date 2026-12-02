@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Database;
+use App\Domain\Correlation\CorrelationService;
 
 /** Lectures du tableau de bord et de la carte (requêtes agrégées, sans N+1). */
 final class DashboardService
@@ -22,7 +23,10 @@ final class DashboardService
         return $value === null ? null : round((float) $value, $decimals);
     }
 
-    /** Indicateurs : 30 derniers jours disponibles (climat) et dernier mois disponible (santé). */
+    /**
+     * Indicateurs : 30 derniers jours disponibles (climat) et dernier mois disponible (santé).
+     * La pluie se cumule : cumul sur 30 jours, moyenné par commune lorsque plusieurs communes sont couvertes.
+     */
     public function summary(?string $commune): array
     {
         $filter = $commune ? ' AND commune = ?' : '';
@@ -31,7 +35,9 @@ final class DashboardService
         $lastClimate = $this->query("SELECT MAX(date) AS d FROM climat WHERE 1=1$filter", $args)[0]['d'] ?? null;
         $climate = [];
         if ($lastClimate) {
-            $climate = $this->query("SELECT AVG(temperature) t, AVG(precipitation) p, AVG(humidite) h
+            $climate = $this->query("SELECT AVG(temperature) t,
+                    SUM(precipitation) / NULLIF(COUNT(DISTINCT CASE WHEN precipitation IS NOT NULL THEN commune END), 0) p,
+                    AVG(humidite) h
                 FROM climat WHERE date > DATE_SUB(?, INTERVAL 30 DAY) AND date <= ?$filter",
                 [$lastClimate, $lastClimate, ...$args])[0];
         }
@@ -74,16 +80,16 @@ final class DashboardService
 
         $climate = $this->query("SELECT date, AVG(temperature) t, AVG(precipitation) p
             FROM climat WHERE date >= ?$filter GROUP BY date ORDER BY date", $args);
-        $health = $this->query("SELECT DATE_FORMAT(date, '%Y-%m') mois, maladie, SUM(nb_cas) total
-            FROM sante WHERE date >= ?$filter GROUP BY mois, maladie ORDER BY mois", $args);
+        // Santé : séries mensuelles lues dans le cache (plus d'agrégation des lignes brutes à chaque requête).
+        $cache = new SeriesCacheService();
+        $communeId = $commune === null ? null : $cache->communeId($commune);
+        $health = $commune !== null && $communeId === null ? [] : $cache->healthTotals($communeId, substr($start, 0, 7));
 
         return [
             'climat' => array_map(fn($r) => [
                 'date' => $r['date'], 'temperature' => self::num($r['t'], 2), 'precipitation' => self::num($r['p'], 2),
             ], $climate),
-            'maladies' => array_map(fn($r) => [
-                'mois' => $r['mois'], 'maladie' => $r['maladie'], 'total' => (int) $r['total'],
-            ], $health),
+            'maladies' => $health,
         ];
     }
 
@@ -97,30 +103,57 @@ final class DashboardService
         ];
     }
 
-    /** Corrélation mensuelle : moyenne climatique du mois vs total de cas du mois, par commune. */
-    public function correlation(string $variable, string $disease, ?string $commune): array
+    /**
+     * Corrélation climat → santé, calculée PAR COMMUNE (une commune = une série temporelle) puis agrégée :
+     * mettre toutes les paires commune × mois dans un seul échantillon gonflerait artificiellement la
+     * significativité (pseudo-réplication).
+     * Climat mensuel : cumul pour les pluies, moyenne sinon ; mois retenus à partir de 20 jours de mesures.
+     * @return array{variable:string, maladie:string, commune:?string, max_lag:int, lag:int,
+     *   global:array, lags:array, per_commune:array, coefficient:?float, nb_observations:int, interpretation:string}
+     */
+    public function correlation(string $variable, string $disease, ?string $commune, int $maxLag = 3, int $lag = 0): array
     {
         if (!in_array($variable, self::CLIMATE_VARIABLES, true)) {
             throw new \App\Core\HttpError(422, 'invalid_input', 'Variable climatique invalide.');
         }
-        $filter = $commune ? ' AND commune = ?' : '';
-        // $variable provient exclusivement de la liste blanche ci-dessus.
-        $rows = $this->query("SELECT c.valeur AS x, s.total AS y
-            FROM (SELECT commune, DATE_FORMAT(date, '%Y-%m') mois, SUM(nb_cas) total
-                  FROM sante WHERE maladie = ?$filter GROUP BY commune, mois) s
-            JOIN (SELECT commune, DATE_FORMAT(date, '%Y-%m') mois, AVG($variable) valeur
-                  FROM climat WHERE $variable IS NOT NULL$filter GROUP BY commune, mois) c
-              ON c.commune = s.commune AND c.mois = s.mois",
-            $commune ? [$disease, $commune, $commune] : [$disease]);
+        $maxLag = max(0, min(CorrelationService::MAX_LAG, $maxLag));
+        $lag = max(0, min($maxLag, $lag));
+        // Séries mensuelles lues dans le cache (climat : cumul pour les pluies, moyenne sinon ; mois à partir de 20 jours).
+        $cache = new SeriesCacheService();
+        $communeId = $commune === null ? null : $cache->communeId($commune);
+        $climate = $health = [];
+        if ($commune === null || $communeId !== null) {
+            foreach ($cache->getBulk('climat', $variable, $communeId, 20) as $entry) $climate[$entry['nom']] = $entry['series'];
+            foreach ($cache->getBulk('sante', $disease, $communeId) as $entry) $health[$entry['nom']] = $entry['series'];
+        }
 
-        $r = Statistics::pearson(
-            array_map(fn($row) => (float) $row['x'], $rows),
-            array_map(fn($row) => (float) $row['y'], $rows)
-        );
+        $byLag = array_fill(0, $maxLag + 1, []);
+        $perCommune = [];
+        foreach (array_intersect_key($climate, $health) as $name => $series) {
+            foreach (CorrelationService::lags($series, $health[$name], $maxLag) as $result) {
+                $byLag[$result['lag']][] = $result;
+                if ($result['lag'] === $lag) {
+                    $perCommune[] = ['commune' => $name, 'r' => $result['r'], 'p' => $result['p'], 'n' => $result['n']];
+                }
+            }
+        }
+        usort($perCommune, fn($a, $b) => abs($b['r'] ?? 0) <=> abs($a['r'] ?? 0));
+
+        $lags = [];
+        foreach ($byLag as $k => $results) $lags[] = ['lag' => $k] + CorrelationService::combine($results);
+        $global = $lags[$lag];
+
         return [
-            'nb_observations' => count($rows),
-            'coefficient' => $r,
-            'interpretation' => Statistics::describe($r),
+            'variable' => $variable, 'maladie' => $disease, 'commune' => $commune,
+            'max_lag' => $maxLag, 'lag' => $lag,
+            'global' => ['r' => $global['r'], 'p' => $global['p'], 'n' => $global['n']],
+            'lags' => $lags,
+            'per_commune' => array_slice($perCommune, 0, 500),
+            // Compatibilité avec l'ancien format.
+            'coefficient' => $global['r'],
+            'nb_observations' => $global['n'],
+            'interpretation' => Statistics::describe($global['r'])
+                . ($global['p'] !== null ? (CorrelationService::isSignificant($global['p']) ? ' (significative, p < 0,05)' : ' (non significative)') : ''),
         ];
     }
 

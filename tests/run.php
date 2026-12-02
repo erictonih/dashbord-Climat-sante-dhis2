@@ -3,7 +3,7 @@
 $base = getenv('TEST_URL') ?: 'http://127.0.0.1:8000';
 $pdo = new PDO('mysql:host=' . getenv('DB_HOST') . ';dbname=' . getenv('DB_NAME'), getenv('DB_USER'), getenv('DB_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if (!str_contains((string) getenv('DB_NAME'), 'test')) exit("Refus : la base doit contenir « test » dans son nom.\n");
-foreach (['communes', 'climat', 'sante', 'dhis2_ou_mapping', 'dhis2_de_mapping', 'app_state', 'login_attempts', 'correlations'] as $t) $pdo->exec("DROP TABLE IF EXISTS $t");
+foreach (['communes', 'climat', 'sante', 'dhis2_ou_mapping', 'dhis2_de_mapping', 'app_state', 'login_attempts', 'rate_limits', 'series_cache', 'forecast_results', 'jobs', 'alerts', 'correlations'] as $t) $pdo->exec("DROP TABLE IF EXISTS $t");
 $pdo->exec(file_get_contents(__DIR__ . '/../sql/schema.sql'));
 foreach (glob('/tmp/login-*.json') as $f) unlink($f);
 $ins = $pdo->prepare('INSERT INTO communes (code, nom, district, region, latitude, longitude) VALUES (?,?,?,?,?,?)');
@@ -91,18 +91,65 @@ $post('/api/import/climat', ['debut' => date('Y-m-d', strtotime('-5 days')), 'fi
 check('réimport climat sans doublon', (int) $pdo->query('SELECT COUNT(*) FROM climat')->fetchColumn() === 505);
 check('-999 converti en NULL', (int) $pdo->query('SELECT COUNT(rayonnement) FROM climat')->fetchColumn() === 0);
 $r = http('GET', '/api/dashboard/summary'); check('résumé', $r['json']['sante']['cas'] > 0 && $r['json']['climat']['temperature'] > 15, $r['body']);
+$exp = $pdo->query("SELECT SUM(precipitation) / COUNT(DISTINCT commune) FROM climat WHERE precipitation IS NOT NULL
+    AND date > DATE_SUB((SELECT MAX(date) FROM climat), INTERVAL 30 DAY)")->fetchColumn();
+check('résumé : précipitations cumulées (SUM, pas AVG)', abs((float) $r['json']['climat']['precipitation'] - round((float) $exp, 1)) < 0.11, [$r['json']['climat'], $exp]);
+$etag = preg_match('/^ETag: (\S+)/mi', $r['headers'], $m) ? $m[1] : '';
+check('ETag présent sur GET API', $etag !== '', $r['headers']);
+$r2 = http('GET', '/api/dashboard/summary', ["If-None-Match: $etag"]);
+check('If-None-Match → 304 sans corps', $r2['status'] === 304 && $r2['body'] === '', $r2['status']);
+$r2 = http('HEAD', '/api/dashboard/summary');
+check('HEAD → 200 sans corps', $r2['status'] === 200 && $r2['body'] === '', $r2['status']);
+check('POST API origine étrangère → 403', http('POST', '/api/communes', ['Content-Type: application/json', "X-CSRF-Token: $csrf", 'Origin: https://evil.example'], json_encode(['nom' => 'x']))['status'] === 403);
 $r = http('GET', '/api/dashboard/series?mois=6'); check('séries : une ligne par jour', count($r['json']['climat']) === 101, count($r['json']['climat'] ?? []));
 check('cache privé sur les lectures', str_contains($r['headers'], 'Cache-Control: private'));
+$sums = $pdo->query("SELECT (SELECT COALESCE(SUM(value),0) FROM series_cache WHERE source = 'sante'), (SELECT SUM(nb_cas) FROM sante s JOIN communes c ON c.nom = s.commune)")->fetch(PDO::FETCH_NUM);
+check('cache santé cohérent avec la table sante', (float) $sums[0] === (float) $sums[1] && $sums[0] > 0, $sums);
+$tot = array_sum(array_column(http('GET', '/api/dashboard/series?mois=6')['json']['maladies'], 'total'));
+check('séries santé issues du cache = table sante', $tot == $sums[1], [$tot, $sums]);
+$r = http('GET', '/api/v1/forecast?maladie=paludisme&horizon=3'); check('prévision : métriques toujours présentes',
+    $r['status'] === 200 && array_key_exists('mae', $r['json']) && array_key_exists('n_train', $r['json']) && is_array($r['json']['previsions']) && is_array($r['json']['avertissements']), $r['body']);
+check('prévision : maladie obligatoire', http('GET', '/api/v1/forecast')['status'] === 422);
+check('prévision : commune inconnue → 404', http('GET', '/api/v1/forecast?maladie=paludisme&commune=Nulle')['status'] === 404);
+check('prévision : horizon borné', http('GET', '/api/v1/forecast?maladie=paludisme&horizon=99')['json']['horizon'] === 12);
 check('filtres', count(http('GET', '/api/dashboard/filters')['json']['communes']) === 5);
-$r = http('GET', '/api/correlation?maladie=paludisme&climat=temperature'); check('corrélation', $r['status'] === 200 && $r['json']['nb_observations'] > 0, $r['body']);
+$r = http('GET', '/api/correlation?maladie=paludisme&climat=temperature'); check('corrélation (format global / par commune / décalages)',
+    $r['status'] === 200 && isset($r['json']['global']['n'], $r['json']['per_commune']) && count($r['json']['lags']) === 4 && array_key_exists('coefficient', $r['json']), $r['body']);
+$r = http('GET', '/api/correlation?maladie=paludisme&climat=precipitation&maxLag=1&lag=5'); check('maxLag borne les décalages',
+    $r['status'] === 200 && count($r['json']['lags']) === 2 && $r['json']['lag'] === 1, $r['body']);
+check('maxLag invalide ignoré par bornage', http('GET', '/api/correlation?maladie=paludisme&maxLag=99')['status'] === 200);
 check('variable injectée refusée', http('GET', '/api/correlation?maladie=paludisme&climat=' . urlencode('1) --'))['status'] === 422);
 $r = http('GET', '/api/map'); check('carte', count($r['json']['communes']) === 5, $r['body']);
 
+echo "Jobs & alertes\n";
+$r = $post('/api/v1/jobs/import', ['type' => 'sante', 'debut' => date('Ym', strtotime('first day of last month')), 'fin' => date('Ym')]);
+check('job import santé mis en file', $r['status'] === 200 && ($r['json']['status'] ?? '') === 'pending' && (int)($r['json']['job_id'] ?? 0) > 0, $r['body']);
+$r = http('GET', '/api/v1/alerts'); check('liste alertes', $r['status'] === 200 && is_array($r['json']['alerts'] ?? null), $r['body']);
 echo "Tâches planifiées\n";
 foreach (['sante', 'climat', 'mapping'] as $job) {
     $r = http('GET', "/cron/$job", ['Authorization: Bearer ' . getenv('CRON_SECRET')], null, false);
-    check("cron $job", $r['status'] === 200, $r['body']);
+    check("cron $job (mise en file puis traitement)", $r['status'] === 200 && ($r['json']['status'] ?? '') === 'enqueued' && ($r['json']['worker']['worker'] ?? '') === 'ok', $r['body']);
 }
+echo "Worker\n";
+$pdo->exec("INSERT INTO jobs (type, payload) VALUES ('mapping', '{\"limit\":5,\"offset\":0}')");
+$cron = ['Authorization: Bearer ' . getenv('CRON_SECRET')];
+check('worker sans secret refusé (401)', http('GET', '/cron/worker', [], null, false)['status'] === 401);
+$r = http('GET', '/cron/worker', $cron, null, false);
+check('worker accepte GET (Vercel Cron)', $r['status'] === 200 && ($r['json']['worker'] ?? '') === 'ok' && ($r['json']['processed'] ?? 0) >= 1, $r['body']);
+check('worker accepte aussi POST', http('POST', '/cron/worker', $cron, '', false)['status'] === 200);
+check('worker refuse PUT (405)', http('PUT', '/cron/worker', $cron, '', false)['status'] === 405);
+echo "Limitation du débit\n";
+$r = http('GET', '/api/v1/alerts');
+check('en-têtes X-RateLimit présents', $r['status'] === 200 && preg_match('/^X-RateLimit-Limit: 100\s*$/mi', $r['headers']) === 1 && preg_match('/^X-RateLimit-Remaining: \d+/mi', $r['headers']) === 1, $r['headers']);
+$ipKey = substr(hash_hmac('sha256', 'rl|127.0.0.1', (string) getenv('APP_SECRET')), 0, 40);
+$bucket = intdiv(time(), 60);
+foreach ([$bucket, $bucket + 1] as $b) $pdo->prepare('INSERT INTO rate_limits (ip_key, bucket, hits) VALUES (?, ?, 100) ON DUPLICATE KEY UPDATE hits = 100')->execute([$ipKey, $b]);
+$r = http('GET', '/api/v1/alerts');
+check('101e requête de la minute refusée (429)', $r['status'] === 429 && ($r['json']['error']['code'] ?? '') === 'rate_limited'
+    && preg_match('/^Retry-After: \d+/mi', $r['headers']) === 1 && !empty($r['json']['meta']['request_id']), $r['headers'] . $r['body']);
+check('les pages HTML ne sont pas limitées', http('GET', '/')['status'] === 200);
+$pdo->exec('DELETE FROM rate_limits');
+check('le débit est rétabli une fois la fenêtre vidée', http('GET', '/api/v1/alerts')['status'] === 200);
 echo "Déconnexion et force brute\n";
 check('déconnexion', http('POST', '/logout', [], "csrf=$csrf")['status'] === 303 && http('GET', '/api/communes')['status'] === 401);
 for ($i = 0; $i < 5; $i++) http('POST', '/login', [], 'utilisateur=admin&mot_de_passe=faux');
