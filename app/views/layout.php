@@ -53,6 +53,7 @@
     </header>
     <main id="contenu" tabindex="-1">
       <div id="alerte" class="banner" role="status" hidden></div>
+      <div class="app-toolbar"><span class="eyebrow">SURVEILLANCE CLIMAT &amp; SANTÉ</span><span id="fraicheur" class="freshness" role="status" aria-live="polite">Vérification de l’actualisation…</span></div>
       <noscript><div class="banner">Cette application nécessite JavaScript.</div></noscript>
       <?= $content ?>
     </main>
