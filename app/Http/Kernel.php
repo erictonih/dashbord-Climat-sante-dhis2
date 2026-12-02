@@ -188,8 +188,9 @@ final class Kernel
             throw new HttpError(401, 'unauthorized', 'Accès refusé.');
         }
         if ($job === 'worker') {
-            if ($method !== 'POST') throw new HttpError(405, 'method_not_allowed', 'Utilisez POST pour lancer le worker.');
-            Response::json(['success' => true] + (new CronRunner())->work(5));
+            // Vercel Cron appelle en GET ; POST reste accepté (planificateurs externes). Même secret, même effet.
+            if (!in_array($method, ['GET', 'POST'], true)) throw new HttpError(405, 'method_not_allowed', 'Utilisez GET ou POST.');
+            Response::json(['success' => true] + (new CronRunner())->work());
             return;
         }
         if ($method !== 'GET' || !in_array($job, ['mapping', 'climat', 'sante', 'climat-complet'], true)) {

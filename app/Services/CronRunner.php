@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace App\Services;
 use App\Core\Config;
 use App\Core\Database;
+use App\Core\HttpError;
 use App\Core\Logger;
 
 /** Les crons alimentent la file ; le worker exécute les lots en dehors de la requête de planification. */
@@ -23,20 +24,30 @@ final class CronRunner
         return ['tache'=>$job,'job_id'=>$id,'status'=>'enqueued'];
     }
 
-    public function work(int $limit=5): array
+    /** Erreurs qu'une nouvelle tentative ne corrigera pas. */
+    private const PERMANENT=['dhis2_not_configured','dhis2_insecure','dhis2_auth','dhis2_forbidden','dhis2_not_found'];
+
+    private static function isPermanent(\Throwable $e): bool
     {
-        $pdo=Database::pdo();
-        if((int)$pdo->query("SELECT GET_LOCK('cron_worker',0)")->fetchColumn()!==1) return ['worker'=>'busy','processed'=>0];
+        return $e instanceof \InvalidArgumentException || ($e instanceof HttpError && in_array($e->errorCode,self::PERMANENT,true));
+    }
+
+    /** Traite des jobs jusqu'à épuisement de la file, de $limit jobs ou du budget de temps (s). */
+    public function work(int $limit=20,?int $budget=null): array
+    {
+        $pdo=Database::pdo(); $started=microtime(true);
+        $budget??=Config::int('CRON_WORKER_BUDGET',35);
+        if((int)$pdo->query("SELECT GET_LOCK('cron_worker',1)")->fetchColumn()!==1) return ['worker'=>'busy','processed'=>0];
         $processed=$failed=0; $worker=gethostname().':'.bin2hex(random_bytes(6));
         try{
             $jobs=new JobService();
-            for($i=0;$i<max(1,min(10,$limit));$i++){
+            while($processed+$failed<max(1,min(50,$limit)) && microtime(true)-$started<$budget){
                 $job=$jobs->claim($worker); if($job===null) break;
                 try{$result=$this->execute($job,$jobs);$jobs->complete($job['id'],$result);$processed++;}
-                catch(\Throwable $e){$jobs->fail($job['id'],$e->getMessage());Logger::error('job_failed', ['job_id'=>$job['id'],'error'=>$e]);$failed++;}
+                catch(\Throwable $e){$jobs->fail($job['id'],$e->getMessage(),!self::isPermanent($e));Logger::error('job_failed', ['job_id'=>$job['id'],'permanent'=>self::isPermanent($e),'error'=>$e]);$failed++;}
             }
             try{$alerts=(new AlertService())->scan();}catch(\Throwable $e){Logger::error('alert_scan_failed', ['error'=>$e]);$alerts=['error'=>'scan_failed'];}
-            return ['worker'=>'ok','processed'=>$processed,'failed'=>$failed,'alerts'=>$alerts];
+            return ['worker'=>'ok','processed'=>$processed,'failed'=>$failed,'duration_ms'=>(int)round((microtime(true)-$started)*1000),'alerts'=>$alerts];
         }finally{$pdo->query("SELECT RELEASE_LOCK('cron_worker')");}
     }
 

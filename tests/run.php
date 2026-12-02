@@ -130,6 +130,13 @@ foreach (['sante', 'climat', 'mapping'] as $job) {
     $r = http('GET', "/cron/$job", ['Authorization: Bearer ' . getenv('CRON_SECRET')], null, false);
     check("cron $job", $r['status'] === 200, $r['body']);
 }
+echo "Worker\n";
+$cron = ['Authorization: Bearer ' . getenv('CRON_SECRET')];
+check('worker sans secret refusé (401)', http('GET', '/cron/worker', [], null, false)['status'] === 401);
+$r = http('GET', '/cron/worker', $cron, null, false);
+check('worker accepte GET (Vercel Cron) et traite la file', $r['status'] === 200 && ($r['json']['worker'] ?? '') === 'ok' && ($r['json']['processed'] ?? 0) >= 1, $r['body']);
+check('worker accepte aussi POST', http('POST', '/cron/worker', $cron, '', false)['status'] === 200);
+check('worker refuse PUT (405)', http('PUT', '/cron/worker', $cron, '', false)['status'] === 405);
 echo "Limitation du débit\n";
 $r = http('GET', '/api/v1/alerts');
 check('en-têtes X-RateLimit présents', $r['status'] === 200 && preg_match('/^X-RateLimit-Limit: 100\s*$/mi', $r['headers']) === 1 && preg_match('/^X-RateLimit-Remaining: \d+/mi', $r['headers']) === 1, $r['headers']);

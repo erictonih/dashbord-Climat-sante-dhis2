@@ -26,4 +26,17 @@ final class JobServiceTest extends TestCase
         $this->db(); $s=new JobService(); $id=$s->enqueue('mapping',[],null,2); $s->claim('worker-test'); $s->fail($id,'erreur simulée');
         $this->assertSame('pending',$s->find($id)['status']); $this->assertSame('erreur simulée',$s->find($id)['last_error']);
     }
+    public function testErreurDefinitiveNeEstPasRetentee(): void
+    {
+        $this->db(); $s=new JobService(); $id=$s->enqueue('mapping',[]); $s->claim('w'); $s->fail($id,'identifiants refusés',false);
+        $this->assertSame('failed',$s->find($id)['status']); $this->assertSame(null,$s->claim('w2'));
+    }
+    public function testJobEnCoursNEstPasRepris(): void
+    {
+        $pdo=$this->db(); $s=new JobService(); $s->enqueue('mapping',[]);
+        $this->assertTrue($s->claim('w1')!==null); $this->assertSame(null,$s->claim('w2'));
+        // lease expiré : le job est repris, avec une tentative de plus
+        $pdo->exec("UPDATE jobs SET locked_at=DATE_SUB(CURRENT_TIMESTAMP,INTERVAL 1 HOUR)");
+        $again=$s->claim('w2'); $this->assertSame(2,$again['attempts']);
+    }
 }

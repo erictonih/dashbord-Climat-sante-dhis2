@@ -25,6 +25,7 @@
   "crons": [
     { "path": "/cron/mapping", "schedule": "0 1 * * *" },
     { "path": "/cron/climat", "schedule": "0 2 * * *" },
-    { "path": "/cron/sante", "schedule": "0 3 * * *" }
+    { "path": "/cron/sante", "schedule": "0 3 * * *" },
+    { "path": "/cron/worker", "schedule": "0 4 * * *" }
   ]
 }

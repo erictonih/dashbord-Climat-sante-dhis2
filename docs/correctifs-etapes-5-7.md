@@ -1,0 +1,9 @@
+# Correctifs des étapes 5 à 7 (file de jobs, worker, alertes)
+
+1. **Worker jamais déclenché sur Vercel** — `/cron/worker` accepte désormais GET (méthode de Vercel Cron) en plus de POST, toujours protégé par `CRON_SECRET`. Il traite des jobs en boucle jusqu'à épuisement de la file, de 20 jobs ou d'un budget de 35 s (`CRON_WORKER_BUDGET`, sous le `maxDuration` de 60 s). `vercel.json` : cron quotidien `/cron/worker` à 04:00 UTC (Hobby = 1 passage/jour). Pour un rythme plus fréquent sans plan payant : `.github/workflows/worker.yml` (toutes les 15 min ; secrets `APP_URL` et `CRON_SECRET`, sans effet tant qu'ils sont absents).
+2. **TiDB ignore `FOR UPDATE SKIP LOCKED`** — `JobService::claim()` utilise une réservation optimiste (UPDATE conditionnel sur `attempts` + `rowCount()`), valable sur MySQL, MariaDB et TiDB. Vérifié avec 6 processus concurrents sur 60 jobs : chaque job pris une seule fois. `GET_LOCK('cron_worker', 1)` : TiDB impose un délai minimal d'1 s. `complete()` rejoue une fois sur deadlock.
+3. **Coût du scan d'alertes** — séries chargées en bloc (une requête par maladie et par variable climatique au lieu de communes × maladies × requêtes), corrélations calculées uniquement pour les communes en anomalie.
+4. **Sémantique des alertes** — une seule alerte par anomalie récente (z > 2, dernier mois ≤ 3 mois). Si une corrélation climat-santé significative existe, elle est portée par l'alerte (sévérité `warning`, champs `correlation`, `p_value`, `lag`, `indicator`), sinon `info`. Plus d'alertes « corrélation » séparées. Les données de plus de 3 mois ne génèrent plus d'alerte.
+5. **Erreurs définitives** — configuration DHIS2 absente, identifiants refusés, droits ou ressource introuvable : le job passe directement en `failed` (plus de 5 tentatives inutiles). Les erreurs réseau/5xx restent retentées avec backoff.
+
+Aucune migration SQL. Tests : `AlertServiceTest` (3), `JobServiceTest` (+2), section « Worker » de `tests/run.php`.
