@@ -60,7 +60,7 @@
   </div>
 </div>
 <div id="toasts" class="toasts" aria-live="polite"></div>
-<?php if ($view === 'dashboard'): ?><script src="<?= View::asset('vendor/chart.umd.js') ?>" defer></script><?php endif; ?>
+<?php if (in_array($view, ['dashboard', 'analyses', 'previsions'], true)): ?><script src="<?= View::asset('vendor/chart.umd.js') ?>" defer></script><?php endif; ?>
 <?php if ($view === 'carte'): ?><script src="<?= View::asset('vendor/leaflet.js') ?>" defer></script><?php endif; ?>
 <script src="<?= View::asset('js/app.js') ?>" defer></script>
 <script src="<?= View::asset("js/$view.js") ?>" defer></script>
