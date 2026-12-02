@@ -27,6 +27,7 @@ final class Kernel
         $path = Request::path();
         $method = Request::method() === 'HEAD' ? 'GET' : Request::method();
         $isJson = str_starts_with($path, '/api/') || str_starts_with($path, '/cron/');
+        $isLegacyApi = str_starts_with($path, '/api/') && !str_starts_with($path, '/api/v1/');
 
         // HEAD : mêmes en-têtes que GET, mais aucun corps.
         $isHead = Request::method() === 'HEAD';
@@ -35,20 +36,20 @@ final class Kernel
         try {
             self::route($method, $path);
         } catch (HttpError $e) {
-            self::fail($isJson, $e->status, $e->errorCode, $e->getMessage());
+            self::fail($isJson, $e->status, $e->errorCode, $e->getMessage(), $isLegacyApi);
         } catch (\Throwable $e) {
             // Le détail reste dans les journaux ; rien de technique n'est exposé.
             error_log((string) $e);
-            self::fail($isJson, 500, 'internal', 'Une erreur interne est survenue.');
+            self::fail($isJson, 500, 'internal', 'Une erreur interne est survenue.', $isLegacyApi);
         } finally {
             if ($isHead) ob_end_clean();
         }
     }
 
-    private static function fail(bool $json, int $status, string $code, string $message): void
+    private static function fail(bool $json, int $status, string $code, string $message, bool $legacy = false): void
     {
         if ($json) {
-            Response::json(['success' => false, 'error' => ['code' => $code, 'message' => $message]], $status);
+            Response::json(['success' => false, 'error' => ['code' => $code, 'message' => $message]], $status, 0, $legacy);
         } else {
             http_response_code($status);
             View::render('error', ['title' => "Erreur $status", 'message' => $message], false);

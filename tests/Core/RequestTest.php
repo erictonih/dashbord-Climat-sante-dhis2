@@ -16,6 +16,16 @@ final class RequestTest extends TestCase
         Request::reset();
     }
 
+    public function testRequestIdUuidV4StableParRequete(): void
+    {
+        $this->with();
+        $id = Request::requestId();
+        $this->assertTrue(preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $id) === 1);
+        $this->assertSame($id, Request::requestId());
+        Request::reset();
+        $this->assertTrue($id !== Request::requestId());
+    }
+
     public function testBoolValeursAcceptees(): void
     {
         foreach (['1', 'true', 'ON', 'Oui', 'yes'] as $v) {

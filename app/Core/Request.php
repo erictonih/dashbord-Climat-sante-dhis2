@@ -9,11 +9,26 @@ final class Request
     private const MAX_BODY = 1048576; // 1 Mo
 
     private static ?array $body = null;
+    private static ?string $requestId = null;
 
     /** Réinitialise le cache du corps (tests, et jamais nécessaire en production : une requête par processus). */
     public static function reset(): void
     {
         self::$body = null;
+        self::$requestId = null;
+    }
+
+    /** Identifiant de corrélation UUIDv4 généré une fois par requête. */
+    public static function requestId(): string
+    {
+        if (self::$requestId !== null) return self::$requestId;
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $hex = bin2hex($bytes);
+        return self::$requestId = sprintf('%s-%s-%s-%s-%s',
+            substr($hex, 0, 8), substr($hex, 8, 4), substr($hex, 12, 4),
+            substr($hex, 16, 4), substr($hex, 20, 12));
     }
 
     public static function method(): string

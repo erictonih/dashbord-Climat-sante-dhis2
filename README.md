@@ -92,3 +92,8 @@ Exécutez `sql/migrations/005_jobs_alerts.sql` sur une base existante (les table
 ## Jobs et alertes (étape 5)
 
 Sur une base existante, exécuter `sql/migrations/005_jobs_alerts.sql` (tables additives). Les imports manuels `/api/import/*` restent synchrones ; `/api/v1/jobs/import` les place dans la file. `/api/v1/alerts` expose les anomalies de cas (z-score > 2) et les corrélations significatives (p < 0,05). Voir `docs/etape-5-notes-de-migration.md`.
+
+
+## API versionnée (étape 6)
+
+Les endpoints nouveaux et évolutifs sont regroupés sous `/api/v1/*`. Le routeur recherche d'abord dans `Api::routesV1()`, puis dans les routes historiques `Api::routes()`. Les routes historiques `/api/*` (hors `/api/v1/*`) continuent de fonctionner et portent l'en-tête HTTP `Sunset: Fri, 31 Dec 2027 23:59:59 GMT` pour signaler leur retrait planifié. Toutes les réponses JSON, y compris les erreurs et les routes cron, contiennent `meta.request_id` au format UUIDv4 ; le même identifiant est aussi renvoyé dans `X-Request-ID`. L'ETag exclut ce champ volatil afin de rester stable entre requêtes identiques.

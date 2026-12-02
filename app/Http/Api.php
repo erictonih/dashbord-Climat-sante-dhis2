@@ -21,7 +21,7 @@ use App\Services\MappingService;
 /** Points d'entrée JSON : validation des paramètres puis appel des services. */
 final class Api
 {
-    /** @return array<string, array{0:string, 1?:int}> "MÉTHODE chemin" => [méthode, cache en secondes] */
+    /** Routes historiques, maintenues pour compatibilité. */
     public static function routes(): array
     {
         return [
@@ -30,9 +30,6 @@ final class Api
             'GET /api/dashboard/series'        => ['series', 60],
             'GET /api/dashboard/filters'       => ['filters', 120],
             'GET /api/correlation'             => ['correlation', 60],
-            'GET /api/v1/forecast'             => ['forecast', 60],
-            'POST /api/v1/jobs/import'          => ['enqueueImport'],
-            'GET /api/v1/alerts'                => ['alerts'],
             'GET /api/map'                     => ['map', 120],
             'GET /api/communes'                => ['communes'],
             'POST /api/communes'               => ['createCommune'],
@@ -46,6 +43,16 @@ final class Api
             'POST /api/dhis2/mappings/auto'    => ['autoMapping'],
             'POST /api/import/sante'           => ['importHealth'],
             'POST /api/import/climat'          => ['importClimate'],
+        ];
+    }
+
+    /** Routes de la version stable v1 ; résolues avant les routes historiques. */
+    public static function routesV1(): array
+    {
+        return [
+            'GET /api/v1/forecast'      => ['forecast', 60],
+            'POST /api/v1/jobs/import'  => ['enqueueImport'],
+            'GET /api/v1/alerts'        => ['alerts'],
         ];
     }
 
