@@ -22,7 +22,10 @@ final class DashboardService
         return $value === null ? null : round((float) $value, $decimals);
     }
 
-    /** Indicateurs : 30 derniers jours disponibles (climat) et dernier mois disponible (santé). */
+    /**
+     * Indicateurs : 30 derniers jours disponibles (climat) et dernier mois disponible (santé).
+     * La pluie se cumule : cumul sur 30 jours, moyenné par commune lorsque plusieurs communes sont couvertes.
+     */
     public function summary(?string $commune): array
     {
         $filter = $commune ? ' AND commune = ?' : '';
@@ -31,7 +34,9 @@ final class DashboardService
         $lastClimate = $this->query("SELECT MAX(date) AS d FROM climat WHERE 1=1$filter", $args)[0]['d'] ?? null;
         $climate = [];
         if ($lastClimate) {
-            $climate = $this->query("SELECT AVG(temperature) t, AVG(precipitation) p, AVG(humidite) h
+            $climate = $this->query("SELECT AVG(temperature) t,
+                    SUM(precipitation) / NULLIF(COUNT(DISTINCT CASE WHEN precipitation IS NOT NULL THEN commune END), 0) p,
+                    AVG(humidite) h
                 FROM climat WHERE date > DATE_SUB(?, INTERVAL 30 DAY) AND date <= ?$filter",
                 [$lastClimate, $lastClimate, ...$args])[0];
         }

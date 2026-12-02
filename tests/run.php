@@ -91,6 +91,16 @@ $post('/api/import/climat', ['debut' => date('Y-m-d', strtotime('-5 days')), 'fi
 check('réimport climat sans doublon', (int) $pdo->query('SELECT COUNT(*) FROM climat')->fetchColumn() === 505);
 check('-999 converti en NULL', (int) $pdo->query('SELECT COUNT(rayonnement) FROM climat')->fetchColumn() === 0);
 $r = http('GET', '/api/dashboard/summary'); check('résumé', $r['json']['sante']['cas'] > 0 && $r['json']['climat']['temperature'] > 15, $r['body']);
+$exp = $pdo->query("SELECT SUM(precipitation) / COUNT(DISTINCT commune) FROM climat WHERE precipitation IS NOT NULL
+    AND date > DATE_SUB((SELECT MAX(date) FROM climat), INTERVAL 30 DAY)")->fetchColumn();
+check('résumé : précipitations cumulées (SUM, pas AVG)', abs((float) $r['json']['climat']['precipitation'] - round((float) $exp, 1)) < 0.11, [$r['json']['climat'], $exp]);
+$etag = preg_match('/^ETag: (\S+)/mi', $r['headers'], $m) ? $m[1] : '';
+check('ETag présent sur GET API', $etag !== '', $r['headers']);
+$r2 = http('GET', '/api/dashboard/summary', ["If-None-Match: $etag"]);
+check('If-None-Match → 304 sans corps', $r2['status'] === 304 && $r2['body'] === '', $r2['status']);
+$r2 = http('HEAD', '/api/dashboard/summary');
+check('HEAD → 200 sans corps', $r2['status'] === 200 && $r2['body'] === '', $r2['status']);
+check('POST API origine étrangère → 403', http('POST', '/api/communes', ['Content-Type: application/json', "X-CSRF-Token: $csrf", 'Origin: https://evil.example'], json_encode(['nom' => 'x']))['status'] === 403);
 $r = http('GET', '/api/dashboard/series?mois=6'); check('séries : une ligne par jour', count($r['json']['climat']) === 101, count($r['json']['climat'] ?? []));
 check('cache privé sur les lectures', str_contains($r['headers'], 'Cache-Control: private'));
 check('filtres', count(http('GET', '/api/dashboard/filters')['json']['communes']) === 5);

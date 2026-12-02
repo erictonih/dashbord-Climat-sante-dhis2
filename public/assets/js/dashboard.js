@@ -22,7 +22,7 @@
   function renderSummary({ climat, sante }) {
     const period = climat.jusqu_au ? `30 jours jusqu’au ${day(climat.jusqu_au)}` : 'Aucune donnée climatique';
     tile('temperature', climat.temperature == null ? '—' : `${number(climat.temperature)} °C`, period);
-    tile('precipitation', climat.precipitation == null ? '—' : `${number(climat.precipitation)} mm`, climat.jusqu_au ? `Moyenne par jour · ${period}` : period);
+    tile('precipitation', climat.precipitation == null ? '—' : `${number(climat.precipitation)} mm`, climat.jusqu_au ? `Cumul sur 30 jours · ${period}` : period);
     tile('humidite', climat.humidite == null ? '—' : `${number(climat.humidite, 0)} %`, period);
     let sub = sante.mois ? month(sante.mois) : 'Aucune donnée sanitaire';
     if (sante.cas_precedent != null) {

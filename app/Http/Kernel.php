@@ -28,6 +28,10 @@ final class Kernel
         $method = Request::method() === 'HEAD' ? 'GET' : Request::method();
         $isJson = str_starts_with($path, '/api/') || str_starts_with($path, '/cron/');
 
+        // HEAD : mêmes en-têtes que GET, mais aucun corps.
+        $isHead = Request::method() === 'HEAD';
+        if ($isHead) ob_start();
+
         try {
             self::route($method, $path);
         } catch (HttpError $e) {
@@ -36,6 +40,8 @@ final class Kernel
             // Le détail reste dans les journaux ; rien de technique n'est exposé.
             error_log((string) $e);
             self::fail($isJson, 500, 'internal', 'Une erreur interne est survenue.');
+        } finally {
+            if ($isHead) ob_end_clean();
         }
     }
 
@@ -67,6 +73,8 @@ final class Kernel
             Response::redirect('/login');
             return;
         }
+
+        if ($method === 'POST') self::assertSameOrigin();
 
         if ($path === '/logout' && $method === 'POST') {
             if (!Auth::checkCsrf($_POST['csrf'] ?? null)) throw new HttpError(403, 'csrf', 'Jeton de sécurité invalide.');

@@ -6,7 +6,15 @@ namespace App\Core;
 /** Lecture et validation des entrées. */
 final class Request
 {
+    private const MAX_BODY = 1048576; // 1 Mo
+
     private static ?array $body = null;
+
+    /** Réinitialise le cache du corps (tests, et jamais nécessaire en production : une requête par processus). */
+    public static function reset(): void
+    {
+        self::$body = null;
+    }
 
     public static function method(): string
     {
@@ -32,8 +40,11 @@ final class Request
     public static function body(): array
     {
         if (self::$body !== null) return self::$body;
+        if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > self::MAX_BODY) {
+            throw new HttpError(413, 'payload_too_large', 'Requête trop volumineuse (1 Mo maximum).');
+        }
         if (str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {
-            $raw = (string) file_get_contents('php://input', false, null, 0, 65536);
+            $raw = (string) file_get_contents('php://input', false, null, 0, self::MAX_BODY);
             $data = json_decode($raw, true);
             if (!is_array($data)) throw new HttpError(400, 'invalid_json', 'Corps JSON invalide.');
             return self::$body = $data;
@@ -56,10 +67,37 @@ final class Request
             return null;
         }
         if (!mb_check_encoding($value, 'UTF-8') || mb_strlen($value) > $max
-            || preg_match('/[\x00-\x1F\x7F]/', $value)) {
+            || preg_match('/[\x00-\x1F\x7F\x{80}-\x{9F}]/u', $value)) {
             self::fail("Le champ « $name » est invalide.");
         }
         return $value;
+    }
+
+    /** Booléen : true/false, 1/0, on/off, yes/no, oui/non (insensible à la casse). Absent → $default. */
+    public static function bool(string $name, bool $default = false): bool
+    {
+        $value = strtolower(self::raw($name));
+        if ($value === '') return $default;
+        return match ($value) {
+            '1', 'true', 'on', 'yes', 'oui' => true,
+            '0', 'false', 'off', 'no', 'non' => false,
+            default => self::fail("Le champ « $name » doit être un booléen."),
+        };
+    }
+
+    /**
+     * Valeur d'une énumération PHP (BackedEnum). Absent → $default (null autorisé si non obligatoire).
+     * @template T of \BackedEnum
+     * @param class-string<T> $enum
+     * @return T|null
+     */
+    public static function enum(string $name, string $enum, ?\BackedEnum $default = null): ?\BackedEnum
+    {
+        $value = self::raw($name);
+        if ($value === '') return $default;
+        $case = $enum::tryFrom($value);
+        if ($case === null) self::fail("Valeur inconnue pour « $name ».");
+        return $case;
     }
 
     public static function int(string $name, int $default, int $min, int $max): int

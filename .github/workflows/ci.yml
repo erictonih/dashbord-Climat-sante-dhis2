@@ -28,5 +28,7 @@ jobs:
         run: find api app dev tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Vérification syntaxique JavaScript
         run: for f in public/assets/js/*.js; do node --check "$f"; done
+      - name: Tests unitaires
+        run: php tests/run-unit.php
       - name: Tests d'intégration
         run: ./tests/run.sh

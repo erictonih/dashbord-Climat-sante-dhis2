@@ -26,16 +26,48 @@ final class Response
         }
     }
 
+    /**
+     * Construit une réponse JSON sans rien émettre (testable).
+     * ETag = hash du corps ; 304 sans corps si If-None-Match correspond (réponses 200 uniquement).
+     * @return array{status:int, headers:array<string,string>, body:string}
+     */
+    public static function buildJson(array $data, int $status = 200, int $cache = 0, ?string $ifNoneMatch = null): array
+    {
+        $body = (string) json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        $headers = ['Content-Type' => 'application/json; charset=utf-8'];
+        if ($cache > 0 && $status === 200) {
+            $headers['Cache-Control'] = "private, max-age=$cache, stale-while-revalidate=" . ($cache * 5);
+            $headers['Vary'] = 'Cookie';
+        }
+        if ($status === 200) {
+            $etag = '"' . substr(hash('sha256', $body), 0, 32) . '"';
+            $headers['ETag'] = $etag;
+            if ($ifNoneMatch !== null && self::etagMatches($ifNoneMatch, $etag)) {
+                return ['status' => 304, 'headers' => $headers, 'body' => ''];
+            }
+        }
+        return ['status' => $status, 'headers' => $headers, 'body' => $body];
+    }
+
+    /** Comparaison faible (RFC 9110) : « * », liste séparée par des virgules, préfixe W/ ignoré. */
+    private static function etagMatches(string $header, string $etag): bool
+    {
+        if (trim($header) === '*') return true;
+        foreach (explode(',', $header) as $candidate) {
+            $candidate = trim($candidate);
+            if (str_starts_with($candidate, 'W/')) $candidate = substr($candidate, 2);
+            if (hash_equals($etag, $candidate)) return true;
+        }
+        return false;
+    }
+
     /** @param int $cache Durée (s) de mise en cache privée dans le navigateur. */
     public static function json(array $data, int $status = 200, int $cache = 0): void
     {
-        http_response_code($status);
-        header('Content-Type: application/json; charset=utf-8');
-        if ($cache > 0 && $status === 200) {
-            header("Cache-Control: private, max-age=$cache, stale-while-revalidate=" . ($cache * 5));
-            header('Vary: Cookie');
-        }
-        echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        $response = self::buildJson($data, $status, $cache, $_SERVER['HTTP_IF_NONE_MATCH'] ?? null);
+        http_response_code($response['status']);
+        foreach ($response['headers'] as $name => $value) header("$name: $value");
+        echo $response['body'];
     }
 
     public static function redirect(string $to): void

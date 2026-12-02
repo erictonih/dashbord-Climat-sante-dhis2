@@ -87,6 +87,8 @@ final class Database
             maladie VARCHAR(100) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)' . $suffix);
         $pdo->exec('CREATE TABLE IF NOT EXISTS app_state (
             cle VARCHAR(64) PRIMARY KEY, valeur VARCHAR(255) NOT NULL)' . $suffix);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS login_attempts (
+            ip_key CHAR(40) NOT NULL, ts INT UNSIGNED NOT NULL, INDEX idx_login (ip_key, ts))' . $suffix);
         $done = true;
     }
 }
