@@ -84,14 +84,16 @@ final class Kernel
             return;
         }
 
-        $routes = Api::routes();
+        // La version v1 est prioritaire ; les routes non versionnées restent en legacy.
+        $isV1 = str_starts_with($path, '/api/v1/');
+        $routes = $isV1 ? Api::routesV1() : Api::routes();
         if (isset($routes["$method $path"])) {
             if ($method === 'POST' && !Auth::checkCsrf($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null)) {
                 throw new HttpError(403, 'csrf', 'Jeton de sécurité invalide : rechargez la page.');
             }
             [$action] = $routes["$method $path"];
             $data = (new Api())->$action();
-            Response::json(['success' => true] + $data, 200, $routes["$method $path"][1] ?? 0);
+            Response::json(['success' => true] + $data, 200, $routes["$method $path"][1] ?? 0, !$isV1);
             return;
         }
 
