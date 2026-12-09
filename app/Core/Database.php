@@ -72,6 +72,18 @@ final class Database
         return null;
     }
 
+    /** Ajoute à une table `communes` ancienne les colonnes DHIS2 (identifiants des unités). Sans effet si déjà fait ou si la table n'existe pas. */
+    private static function upgradeCommunes(\PDO $pdo): void
+    {
+        $cols = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'communes'")
+            ->fetchAll(\PDO::FETCH_COLUMN);
+        if (!$cols) return;
+        foreach (['ou_id' => 'CHAR(11) DEFAULT NULL', 'district_ou' => 'CHAR(11) DEFAULT NULL', 'region_ou' => 'CHAR(11) DEFAULT NULL'] as $name => $def) {
+            if (!in_array($name, $cols, true)) $pdo->exec("ALTER TABLE communes ADD COLUMN $name $def");
+        }
+        if (!in_array('ou_id', $cols, true)) $pdo->exec('ALTER TABLE communes ADD UNIQUE KEY uq_communes_ou (ou_id)');
+    }
+
     /** Crée les tables techniques absentes (non destructif). Les tables métier sont dans sql/schema.sql. */
     public static function ensureTechnicalTables(): void
     {
@@ -79,6 +91,7 @@ final class Database
         if ($done) return;
         $pdo = self::pdo();
         $suffix = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4';
+        self::upgradeCommunes($pdo);
         $pdo->exec('CREATE TABLE IF NOT EXISTS dhis2_ou_mapping (
             commune VARCHAR(150) PRIMARY KEY, ou_id VARCHAR(11) NOT NULL,
             ou_name VARCHAR(255) DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)' . $suffix);

@@ -4,12 +4,16 @@
 
 CREATE TABLE IF NOT EXISTS communes (
     id INT AUTO_INCREMENT PRIMARY KEY,
+    ou_id CHAR(11) DEFAULT NULL,
     code VARCHAR(50) DEFAULT NULL,
     nom VARCHAR(150) NOT NULL,
     district VARCHAR(150) DEFAULT NULL,
     region VARCHAR(150) DEFAULT NULL,
+    district_ou CHAR(11) DEFAULT NULL,
+    region_ou CHAR(11) DEFAULT NULL,
     latitude DECIMAL(9,6) DEFAULT NULL,
     longitude DECIMAL(9,6) DEFAULT NULL,
+    UNIQUE KEY uq_communes_ou (ou_id),
     KEY idx_communes_nom (nom)
 ) DEFAULT CHARSET=utf8mb4;
 

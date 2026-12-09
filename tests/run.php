@@ -1,4 +1,5 @@
 <?php
+require __DIR__ . '/bootstrap.php';
 // Tests d'intégration. Prérequis : voir tests/run.sh. Efface les tables de la base de TEST.
 $base = getenv('TEST_URL') ?: 'http://127.0.0.1:8000';
 $pdo = new PDO('mysql:host=' . getenv('DB_HOST') . ';dbname=' . getenv('DB_NAME'), getenv('DB_USER'), getenv('DB_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -130,6 +131,10 @@ foreach (['sante', 'climat', 'mapping'] as $job) {
     $r = http('GET', "/cron/$job", ['Authorization: Bearer ' . getenv('CRON_SECRET')], null, false);
     check("cron $job (mise en file puis traitement)", $r['status'] === 200 && ($r['json']['status'] ?? '') === 'enqueued' && ($r['json']['worker']['worker'] ?? '') === 'ok', $r['body']);
 }
+echo "Communes DHIS2\n";
+$pdo->exec("UPDATE communes SET ou_id = 'OuTest00001', district_ou = 'DistrictT01', region_ou = 'RegionTest1' WHERE code = 'A'");
+$sync = (new App\Services\HierarchySync())->run(new App\Dhis2\Dhis2Client());
+check('noms de district et de région renseignés', $sync['communes_avec_district'] === 1 && $pdo->query("SELECT CONCAT(district, '/', region) FROM communes WHERE code = 'A'")->fetchColumn() === 'District Test/Région Test', json_encode($sync));
 echo "Worker\n";
 $pdo->exec("INSERT INTO jobs (type, payload) VALUES ('mapping', '{\"limit\":5,\"offset\":0}')");
 $cron = ['Authorization: Bearer ' . getenv('CRON_SECRET')];

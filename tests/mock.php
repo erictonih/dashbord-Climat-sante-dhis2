@@ -26,6 +26,7 @@ if ($path === '/api/organisationUnitLevels.json') return $out(['organisationUnit
 if ($path === '/api/dataSets.json') return $out(['dataSets' => [['id' => 'DataSet0001', 'name' => 'Surveillance (test)', 'periodType' => 'Monthly']]]);
 if ($path === '/api/organisationUnits.json') {
     $filter = implode(' ', $query['filter'] ?? []);
+    if (str_contains($filter, 'level:in:[2,3]')) return $out(['organisationUnits' => [['id' => 'RegionTest1', 'name' => 'Région Test'], ['id' => 'DistrictT01', 'name' => 'District Test']]]);
     preg_match('/name:ilike:(.*?)(?: level|$)/', $filter, $m);
     $name = $m[1] ?? 'Exemple';
     return $out(['pager' => ['total' => 3], 'organisationUnits' => [['id' => 'Ou' . substr(md5($name), 0, 9), 'name' => $name, 'level' => 4]]]);
