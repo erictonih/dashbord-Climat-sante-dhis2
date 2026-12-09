@@ -4,12 +4,17 @@
 
 CREATE TABLE IF NOT EXISTS communes (
     id INT AUTO_INCREMENT PRIMARY KEY,
+    ou_id CHAR(11) DEFAULT NULL,
     code VARCHAR(50) DEFAULT NULL,
     nom VARCHAR(150) NOT NULL,
     district VARCHAR(150) DEFAULT NULL,
     region VARCHAR(150) DEFAULT NULL,
+    district_ou CHAR(11) DEFAULT NULL,
+    region_ou CHAR(11) DEFAULT NULL,
     latitude DECIMAL(9,6) DEFAULT NULL,
     longitude DECIMAL(9,6) DEFAULT NULL,
+    coord_approx TINYINT(1) NOT NULL DEFAULT 0,
+    UNIQUE KEY uq_communes_ou (ou_id),
     KEY idx_communes_nom (nom)
 ) DEFAULT CHARSET=utf8mb4;
 
@@ -142,7 +147,7 @@ CREATE TABLE IF NOT EXISTS alerts (
     z_score DOUBLE DEFAULT NULL,
     correlation DOUBLE DEFAULT NULL,
     p_value DOUBLE DEFAULT NULL,
-    lag TINYINT UNSIGNED DEFAULT NULL,
+    `lag` TINYINT UNSIGNED DEFAULT NULL,
     message VARCHAR(500) NOT NULL,
     status ENUM('unread','read','dismissed') NOT NULL DEFAULT 'unread',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
