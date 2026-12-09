@@ -78,7 +78,7 @@ final class Database
         $cols = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'communes'")
             ->fetchAll(\PDO::FETCH_COLUMN);
         if (!$cols) return;
-        foreach (['ou_id' => 'CHAR(11) DEFAULT NULL', 'district_ou' => 'CHAR(11) DEFAULT NULL', 'region_ou' => 'CHAR(11) DEFAULT NULL'] as $name => $def) {
+        foreach (['ou_id' => 'CHAR(11) DEFAULT NULL', 'district_ou' => 'CHAR(11) DEFAULT NULL', 'region_ou' => 'CHAR(11) DEFAULT NULL', 'coord_approx' => 'TINYINT(1) NOT NULL DEFAULT 0'] as $name => $def) {
             if (!in_array($name, $cols, true)) $pdo->exec("ALTER TABLE communes ADD COLUMN $name $def");
         }
         if (!in_array('ou_id', $cols, true)) $pdo->exec('ALTER TABLE communes ADD UNIQUE KEY uq_communes_ou (ou_id)');

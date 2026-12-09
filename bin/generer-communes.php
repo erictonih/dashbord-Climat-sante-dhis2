@@ -10,7 +10,8 @@ declare(strict_types=1);
  *  - les entrées « CSB … » (centres de santé non fonctionnels, doublons marqués _DELETE) ne sont pas des communes : exclues ;
  *  - `nom` doit être unique (les tables climat et sante référencent la commune par son nom) : un nom porté par
  *    plusieurs unités est suffixé « (code) », ou « (identifiant DHIS2) » à défaut de code ;
- *  - latitude/longitude = centroïde du polygone (le plus grand pour un MultiPolygon) ; NULL sans géométrie ;
+ *  - latitude/longitude = centroïde du polygone (le plus grand pour un MultiPolygon) ; sans géométrie : moyenne des communes
+ *    localisées du même district (sinon de la région), marquée coord_approx = 1 ;
  *  - district_ou / region_ou = identifiants DHIS2 des parents (extraits du chemin) ; les noms se remplissent par bin/sync-hierarchie.php.
  */
 
@@ -74,21 +75,40 @@ foreach ($kept as $u) {
     $path = explode('/', $u['path']);               // ['', pays, région, district, commune]
     $geo = centroid($u['geometry'] ?? null);
     if ($geo === null) $noGeo++;
-    $rows[] = [$u['id'], $code, $name, $path[3] ?? null, $path[2] ?? null, $geo[0] ?? null, $geo[1] ?? null];
+    $rows[] = [$u['id'], $code, $name, $path[3] ?? null, $path[2] ?? null, $geo[0] ?? null, $geo[1] ?? null, 0];
 }
+
+// Sans géométrie : centre moyen des communes localisées du même district, à défaut de la région (coord_approx = 1).
+$sum = ['d' => [], 'r' => []];
+foreach ($rows as $r) {
+    if ($r[5] === null) continue;
+    foreach (['d' => $r[3], 'r' => $r[4]] as $k => $id) {
+        if ($id === null) continue;
+        $sum[$k][$id] ??= [0.0, 0.0, 0];
+        $sum[$k][$id][0] += $r[5]; $sum[$k][$id][1] += $r[6]; $sum[$k][$id][2]++;
+    }
+}
+$approx = $stillNull = 0;
+foreach ($rows as &$r) {
+    if ($r[5] !== null) continue;
+    $m = $sum['d'][$r[3] ?? ''] ?? $sum['r'][$r[4] ?? ''] ?? null;
+    if ($m === null) { $stillNull++; continue; }
+    $r[5] = round($m[0] / $m[2], 6); $r[6] = round($m[1] / $m[2], 6); $r[7] = 1; $approx++;
+}
+unset($r);
 $names = array_map('nameKey', array_column($rows, 2));
 if (count($names) !== count(array_unique($names))) { fwrite(STDERR, "Noms encore dupliqués après désambiguïsation.\n"); exit(2); }
 
-echo "-- Communes de Madagascar (DHIS2, niveau 4) : " . count($rows) . " communes, $renamed noms désambiguïsés, $noGeo sans géométrie.\n";
+echo "-- Communes de Madagascar (DHIS2, niveau 4) : " . count($rows) . " communes, $renamed noms désambiguïsés, $noGeo sans géométrie dont $approx localisées au centre de leur district/région (coord_approx = 1) et $stillNull sans coordonnées.\n";
 echo "-- Généré par bin/generer-communes.php. Idempotent : upsert sur ou_id ; supprime les anciennes communes sans ou_id.\n";
 echo "-- À exécuter sur une base dont les tables climat et sante sont vides (ou à ré-importer ensuite) : elles référencent la commune par son nom.\n\n";
 echo "DELETE FROM communes WHERE ou_id IS NULL;\n";
 foreach (array_chunk($rows, 200) as $chunk) {
-    echo "INSERT INTO communes (ou_id, code, nom, district_ou, region_ou, latitude, longitude) VALUES\n";
+    echo "INSERT INTO communes (ou_id, code, nom, district_ou, region_ou, latitude, longitude, coord_approx) VALUES\n";
     echo implode(",\n", array_map(fn($r) => '(' . implode(',', [q($r[0]), q($r[1]), q($r[2]), q($r[3]), q($r[4]),
-        $r[5] === null ? 'NULL' : sprintf('%.6f', $r[5]), $r[6] === null ? 'NULL' : sprintf('%.6f', $r[6])]) . ')', $chunk));
+        $r[5] === null ? 'NULL' : sprintf('%.6f', $r[5]), $r[6] === null ? 'NULL' : sprintf('%.6f', $r[6]), (string) $r[7]]) . ')', $chunk));
     echo "\nON DUPLICATE KEY UPDATE code = VALUES(code), nom = VALUES(nom), district_ou = VALUES(district_ou),\n"
-        . "  region_ou = VALUES(region_ou), latitude = VALUES(latitude), longitude = VALUES(longitude);\n";
+        . "  region_ou = VALUES(region_ou), latitude = VALUES(latitude), longitude = VALUES(longitude), coord_approx = VALUES(coord_approx);\n";
 }
 echo "\n-- Correspondance DHIS2 prête : plus besoin du mapping automatique par nom.\n";
 echo "INSERT INTO dhis2_ou_mapping (commune, ou_id, ou_name)\n  SELECT nom, ou_id, nom FROM communes WHERE ou_id IS NOT NULL\n"

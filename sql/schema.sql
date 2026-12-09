@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS communes (
     region_ou CHAR(11) DEFAULT NULL,
     latitude DECIMAL(9,6) DEFAULT NULL,
     longitude DECIMAL(9,6) DEFAULT NULL,
+    coord_approx TINYINT(1) NOT NULL DEFAULT 0,
     UNIQUE KEY uq_communes_ou (ou_id),
     KEY idx_communes_nom (nom)
 ) DEFAULT CHARSET=utf8mb4;
