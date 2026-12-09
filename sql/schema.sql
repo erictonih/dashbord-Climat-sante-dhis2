@@ -147,7 +147,7 @@ CREATE TABLE IF NOT EXISTS alerts (
     z_score DOUBLE DEFAULT NULL,
     correlation DOUBLE DEFAULT NULL,
     p_value DOUBLE DEFAULT NULL,
-    lag TINYINT UNSIGNED DEFAULT NULL,
+    `lag` TINYINT UNSIGNED DEFAULT NULL,
     message VARCHAR(500) NOT NULL,
     status ENUM('unread','read','dismissed') NOT NULL DEFAULT 'unread',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

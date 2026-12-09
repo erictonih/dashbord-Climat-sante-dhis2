@@ -22,7 +22,7 @@ final class AlertService
     {
         $cache=new SeriesCacheService(); $pdo=Database::pdo();
         $insert=$pdo->prepare('INSERT IGNORE INTO alerts
-            (fingerprint,type,severity,commune_id,commune,maladie,indicator,period,value,z_score,correlation,p_value,lag,message)
+            (fingerprint,type,severity,commune_id,commune,maladie,indicator,period,value,z_score,correlation,p_value,`lag`,message)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
         $oldest=date('Y-m',strtotime('first day of -'.self::MAX_AGE_MONTHS.' months'));
         $created=$anomalies=$correlated=0;
@@ -60,7 +60,7 @@ final class AlertService
     {
         $limit=max(1,min(200,$limit)); $where=$unreadOnly ? " WHERE status='unread'" : '';
         $pdo=Database::pdo(); $total=(int)$pdo->query("SELECT COUNT(*) FROM alerts$where")->fetchColumn();
-        $rows=$pdo->query("SELECT id,type,severity,commune,maladie,indicator,period,value,z_score,correlation,p_value,lag,message,status,created_at
+        $rows=$pdo->query("SELECT id,type,severity,commune,maladie,indicator,period,value,z_score,correlation,p_value,`lag`,message,status,created_at
             FROM alerts$where ORDER BY created_at DESC,id DESC LIMIT $limit")->fetchAll();
         return ['alerts'=>$rows,'total'=>$total];
     }

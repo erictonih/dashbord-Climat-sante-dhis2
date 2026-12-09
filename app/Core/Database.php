@@ -133,7 +133,7 @@ final class Database
             severity VARCHAR(16) NOT NULL DEFAULT "info", commune_id INT DEFAULT NULL, commune VARCHAR(150) NOT NULL,
             maladie VARCHAR(100) DEFAULT NULL, indicator VARCHAR(100) DEFAULT NULL, period CHAR(7) NOT NULL,
             value DOUBLE DEFAULT NULL, z_score DOUBLE DEFAULT NULL, correlation DOUBLE DEFAULT NULL, p_value DOUBLE DEFAULT NULL,
-            lag TINYINT UNSIGNED DEFAULT NULL, message VARCHAR(500) NOT NULL,
+            `lag` TINYINT UNSIGNED DEFAULT NULL, message VARCHAR(500) NOT NULL,
             status ENUM("unread","read","dismissed") NOT NULL DEFAULT "unread", created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uq_alert_fingerprint (fingerprint), KEY idx_alerts_status_created (status, created_at),
             KEY idx_alerts_commune_period (commune_id, period))' . $suffix);
